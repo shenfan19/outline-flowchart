@@ -1,0 +1,9 @@
+# Build artifacts
+BlockFlow/
+BlockFlow*
+
+# AI support files
+Antigravity*
+
+# System files
+node_modules
