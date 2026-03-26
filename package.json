@@ -1,0 +1,25 @@
+{
+  "name": "code_block-flow",
+  "version": "1.0.0",
+  "description": "> **Modular Writing, woven from blocks. / 模块化写作，由方块编织而成。**",
+  "main": "index.js",
+  "scripts": {
+    "test": "echo \"Error: no test specified\" && exit 1"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/shenfan19/block-flow.git"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "type": "commonjs",
+  "bugs": {
+    "url": "https://github.com/shenfan19/block-flow/issues"
+  },
+  "homepage": "https://github.com/shenfan19/block-flow#readme",
+  "dependencies": {
+    "docx": "^9.6.1",
+    "pptxgenjs": "^4.0.1"
+  }
+}
