@@ -216,6 +216,29 @@ export function addLink(content, fromLine, toLine) {
   return lines.join('\n');
 }
 
+// Links every pair of neighbouring siblings in the order of the note, at
+// every level: chapter to next chapter, and inside each frame subsection
+// to next subsection. Used once, when a note without a flow callout is
+// first opened, so it opens as a flow the user can then rewire. Returns the
+// new content and how many links it added.
+export function linkInNoteOrder(content) {
+  const pairs = [];
+  const collect = (children) => {
+    for (let i = 0; i + 1 < children.length; i++) pairs.push([children[i].id, children[i + 1].id]);
+    for (const c of children) collect(c.children);
+  };
+  collect(parseOutline(content).roots);
+  let text = content;
+  for (const [a, b] of pairs) {
+    // Line numbers move as ids are added, so each pair is looked up anew.
+    const sections = parseOutline(text).sections;
+    const from = sections.find((s) => s.id === a);
+    const to = sections.find((s) => s.id === b);
+    if (from && to) text = addLink(text, from.line, to.line);
+  }
+  return { content: text, added: pairs.length };
+}
+
 // Removes every link from block id `from` to block id `to`. A chain line
 // "A -> B -> C" losing A -> B keeps B -> C. The block ids stay on their
 // headings; removing the last link leaves an empty callout, which the next

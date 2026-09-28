@@ -55,7 +55,8 @@ export default class BlockFlowPlugin extends Plugin {
 	}
 
 	// Opens `file` in a block flow tab, reusing one that already shows it.
-	// Opening never changes the note.
+	// A note opened for the first time gets its sections linked in note
+	// order, see linkNewNote in OutlineApp.vue.
 	async openFlow(file: TFile) {
 		const { workspace } = this.app;
 		const existing = workspace.getLeavesOfType(VIEW_TYPE_BLOCK_FLOW)

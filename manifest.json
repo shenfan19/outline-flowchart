@@ -1,7 +1,7 @@
 {
 	"id": "block-flow",
 	"name": "Block Flow",
-	"version": "0.1.1",
+	"version": "0.1.2",
 	"minAppVersion": "1.7.2",
 	"description": "Design a long piece as linked blocks. See a note’s headings as nested boxes, link them to set the reading order, and move whole sections, in plain Markdown.",
 	"author": "Fan Shen",

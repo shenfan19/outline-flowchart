@@ -78,7 +78,8 @@ import {
   parseOutline, moveSection, moveProblem, promoteTarget, demoteTarget
 } from './outline/outline.js';
 import {
-  readLinks, sectionLinks, readingOrder, addLink, removeLink, refreshLinkTitles, reorderByFlow, exportText
+  readLinks, sectionLinks, readingOrder, addLink, removeLink, refreshLinkTitles, reorderByFlow, exportText,
+  linkInNoteOrder
 } from './outline/links.js';
 import { layoutOutline, dropTarget } from './outline/layout.js';
 import { SidePane } from './ui/openInPane.js';
@@ -283,12 +284,29 @@ const scheduleReload = () => {
   }, RELOAD_DELAY_MS);
 };
 
+// A note opened for the first time, with no flow callout yet, gets its
+// sections linked in the order of the note, so it opens as a flow. A note
+// that has a callout, even an empty one, is left as it is: its links are
+// the user's own.
+const linkNewNote = async () => {
+  if (read.value.callout || sectionCount.value < 2) return;
+  let added = 0;
+  await edit((text) => {
+    if (readLinks(text).callout) return text;
+    const result = linkInNoteOrder(text);
+    added = result.added;
+    return result.content;
+  });
+  if (added) new Notice(`Linked ${added} sections in the order of the note. Undo removes the links.`);
+};
+
 onMounted(async () => {
   const saved = (await plugin?.loadData())?.view;
   if (saved?.direction) direction.value = saved.direction;
   if (typeof saved?.showNumbers === 'boolean') showNumbers.value = saved.showNumbers;
   if (typeof saved?.showImplied === 'boolean') showImplied.value = saved.showImplied;
   await load();
+  await linkNewNote();
   modifyRef = app.vault.on('modify', (f) => {
     if (f.path === props.filePath) scheduleReload();
   });

@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  readLinks, sectionLinks, readingOrder, addLink, removeLink, refreshLinkTitles, reorderByFlow, exportText
+  readLinks, sectionLinks, readingOrder, addLink, removeLink, refreshLinkTitles, reorderByFlow, exportText, linkInNoteOrder
 } from '../src/outline/links.js';
 
 const NOTE = `# Novel
@@ -102,4 +102,16 @@ test('reorder puts the note in reading order, export drops the flow markup', () 
 
 test('without links, reorder changes nothing', () => {
   assert.equal(reorderByFlow(NOTE), NOTE);
+});
+
+test('linking in note order chains siblings at every level and changes no order', () => {
+  const { content: out, added } = linkInNoteOrder(NOTE);
+  assert.equal(added, 3);
+  const read = readLinks(out);
+  assert.deepEqual(sectionLinks(read).map((l) => `${l.source}>${l.target}`), ['Rain>Letter', 'Letter>Reunion', 'Street>Window']);
+  assert.equal(read.sections.filter((s) => s.blockId).length, 5);
+  assert.deepEqual(order(out), ['Rain', 'Letter', 'Reunion']);
+  assert.deepEqual(order(out, 'Rain'), ['Street', 'Window']);
+  const words = (t) => t.split('\n').filter((l) => l.trim());
+  assert.deepEqual(words(exportText(out)), words(exportText(NOTE)), 'the manuscript is the same, bar a blank line the id needed');
 });
