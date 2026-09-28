@@ -1,0 +1,20 @@
+/* Styles outside the Vue components: the view container and the name
+   prompt. */
+.bf-view {
+  padding: 0 !important;
+  overflow: hidden;
+}
+
+.bf-view__empty {
+  padding: 24px;
+  color: var(--text-muted);
+}
+
+.bf-prompt-input {
+  width: 100%;
+}
+
+.bf-prompt-error {
+  margin-top: 6px;
+  color: var(--text-error);
+}

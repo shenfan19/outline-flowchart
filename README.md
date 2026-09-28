@@ -1,54 +1,31 @@
-# BlockFlow
+# Block Flow
 
-> **Modular Writing, woven from blocks. / 模块化写作，由方块编织而成。**
+Design the structure of a long piece with links, then write it in blocks. Block Flow for Obsidian draws a note's headings as nested boxes, and you link the boxes to say what comes before what. Links, not positions, decide the reading order: any box can link to many others, so a report or a novel can be laid out as a web of sections first and put in order afterwards. The note stays plain Markdown.
 
-[English](#-english) | [中文](#-中文)
+## Using it
 
----
+Open any note with **Block Flow: Open current note as block flow**, the blocks icon in the ribbon, or **Open as block flow** in a note's context menu. Opening never changes the note.
 
-## 🇺🇸 English
+- **Link**: drag from a dot on a box and let go anywhere on another box. The first comes before the second. Chapters, subsections and subsections of different chapters can all be linked.
+- **Unlink**: right-click a link and choose **Delete link**, or select it and press Delete.
+- **Move a section**: drag its box into another box, next to a row, or onto empty canvas to make it a chapter. Its subsections come along, and the heading levels shift to fit.
+- **Promote and demote**: right-click a box.
+- **Open**: double-click a box to open the note in a side pane at that heading.
+- **Reorder note** puts the sections of the note in reading order. **Export** writes the note in reading order to `<note>_export.md`, without the flow markup.
+- **Undo** reverts the last change, unless the note was edited since.
 
-`BlockFlow` is an Obsidian plugin designed for **Modular Writing**. It allows you to manage sub-documents as draggable, connectable blocks on a visual canvas, automatically compiling them into a cohesive master document.
+Links are written into a `[!flow]` callout near the top of the note as ordinary links, so they show up in backlinks and the graph view. A linked heading gets a block id such as `^bf-7jvr` on the line below it, which Obsidian hides in reading view. Details are in [SYNTAX_ai.md](SYNTAX_ai.md).
 
-### 🎨 Why BlockFlow?
-Traditional long-form writing is often constrained by linear or rigid folder structures. BlockFlow empowers you with:
-- **Atomic Thinking**: Every idea is a "Block".
-- **Visual Mapping**: Define document flow via canvas connections.
-- **Auto-Assembly**: The topology of your blocks determines the output order.
+## Development
 
-### 🚀 Core Features
-- **Visual Canvas Interface**: Drag and drop sub-documents as blocks.
-- **Topological Logic Engine**: Direct the narrative flow with lines.
-- **Real-time Compilation**: Automatically merges blocks into a `_Main_BlockFlow.md` file.
-- **Dynamic Sync**: Edits in blocks reflect instantly in the master document.
+```
+npm install
+npm test        # heading tree, section moves, links, reading order, layout
+npm run build   # dist/main.js, dist/styles.css, dist/manifest.json
+```
 
----
+Copy the three files in `dist/` into `<vault>/.obsidian/plugins/block-flow/` to try it. Releases are built by GitHub Actions from a pushed tag, as in Tasks Flowchart.
 
-## 🇨🇳 中文
+## License
 
-`BlockFlow` 是一款专为 Obsidian 设计的**模块化创作引擎**。它让你像搭积木一样，在画布上通过“方块”管理子文档，并自动编译生成完整的主文档。
-
-### 🎨 核心价值
-长文写作不应受限于死板的目录结构。BlockFlow 赋予你：
-- **原子化思考**：每一段灵感都是一个独立的“方块”。
-- **视觉化解构**：通过连线梳理段落间的逻辑承接。
-- **自动化装配**：画布上的布局即是文档的输出逻辑。
-
-### 🚀 核心功能
-- **视觉化方块工作台**：在画布上自由拖放子文档。
-- **逻辑连线引擎**：通过连线定义文章的阅读顺序。
-- **实时预览 & 合并**：自动根据路径编译并合并出一份连贯的主文档。
-- **动态同步修改**：修改方块内容，主文档实时更新。
-
----
-
-## 📅 Roadmap / 路线图
-
-- [ ] Core Canvas Connection Engine / 核心连线引擎
-- [ ] Markdown Compiler (DFS/BFS) / 文档编译器
-- [ ] Real-time Preview Sidebar / 实时预览侧边栏
-- [ ] Enhanced Export (PDF/Docx) / 增强导出支持
-
-## 📄 License
-
-MIT License
+MIT

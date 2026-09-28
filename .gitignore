@@ -1,9 +1,6 @@
-# Build artifacts
-BlockFlow/
-BlockFlow*
+node_modules/
+dist/
+temp_*/
 
 # AI support files
 Antigravity*
-
-# System files
-node_modules
