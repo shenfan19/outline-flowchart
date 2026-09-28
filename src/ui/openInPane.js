@@ -59,7 +59,7 @@ export const endOfSection = (headingLine) => (editor) => {
   let last = headingLine;
   for (let i = headingLine + 1; i < editor.lineCount(); i++) {
     const text = editor.getLine(i);
-    if (/^#{1,2}\s/.test(text) || /^\s*(`{3,}|~{3,})\s*blockflow/i.test(text)) break;
+    if (/^#{1,2}\s/.test(text)) break;
     if (text.trim()) last = i;
   }
   if (last === headingLine) {

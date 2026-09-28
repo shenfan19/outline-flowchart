@@ -5,18 +5,18 @@
 // by a blank line:
 //
 //   ## Rain
-//   ^bf-k3x9
+//   ^of-k3x9
 //
 //   It rained.
 //
-// Obsidian files that id under the heading itself, so [[#^bf-k3x9]] jumps
+// Obsidian files that id under the heading itself, so [[#^of-k3x9]] jumps
 // to the heading, the id is hidden in reading view and the heading text
 // stays clean. An id written at the end of the heading line is read too.
 //
 // The links live in a callout near the top of the note, one per line:
 //
 //   > [!flow]- Flow
-//   > - [[#^bf-k3x9|Rain]] -> [[#^bf-p2m4|Letter]]
+//   > - [[#^of-k3x9|Rain]] -> [[#^of-p2m4|Letter]]
 //
 // They are ordinary links, so Obsidian lists them in backlinks and the
 // graph view. The text after | is the heading's title at the time of
@@ -156,7 +156,11 @@ export function readingOrder(read) {
   return { order, loopLinks };
 }
 
-const randomId = () => `bf-${Math.random().toString(36).slice(2, 6)}`;
+// Block ids this plugin writes start with this, so export can tell them
+// from ids the user wrote.
+export const ID_PREFIX = 'of-';
+
+const randomId = () => `${ID_PREFIX}${Math.random().toString(36).slice(2, 6)}`;
 
 function newBlockId(read) {
   const used = new Set(read.sections.map((s) => s.blockId).filter(Boolean));
@@ -322,14 +326,14 @@ const trimBlock = (block) => {
 };
 
 // The manuscript: the note in reading order without the flow callout and
-// without the block ids this plugin added (^bf-...).
+// without the block ids this plugin added (^of-...).
 export function exportText(content) {
   const ordered = reorderByFlow(content);
   const read = readLinks(ordered);
   const drop = new Set();
   if (read.callout) for (let i = read.callout.start; i < read.callout.end; i++) drop.add(i);
   for (const s of read.sections) {
-    if (s.idLine !== null && s.blockId?.startsWith('bf-')) drop.add(s.idLine);
+    if (s.idLine !== null && s.blockId?.startsWith(ID_PREFIX)) drop.add(s.idLine);
   }
   const kept = read.lines.filter((_, i) => !drop.has(i));
   // Collapse the blank lines the removals left behind.

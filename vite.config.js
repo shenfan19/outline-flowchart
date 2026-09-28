@@ -27,7 +27,7 @@ export default defineConfig({
   build: {
     lib: {
       entry: path.resolve(__dirname, 'main.ts'),
-      name: 'BlockFlow',
+      name: 'OutlineFlowchart',
       fileName: () => 'main.js',
       formats: ['cjs']
     },
@@ -46,7 +46,7 @@ export default defineConfig({
         globals: {
           obsidian: 'obsidian'
         },
-        banner: '/* Block Flow Obsidian Plugin */',
+        banner: '/* Outline Flowchart Obsidian Plugin */',
         // Obsidian loads a plugin's CSS from styles.css; library mode would
         // otherwise name it style.css.
         assetFileNames: (asset) => (asset.name === 'style.css' ? 'styles.css' : asset.name),

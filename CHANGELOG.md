@@ -4,6 +4,7 @@
 
 ### Changed
 
+- The plugin is called **Outline Flowchart**, with the id `outline-flowchart`, and the block ids it writes start with `of-`.
 - The first time a note without a flow callout is opened, its sections are linked in the order of the note at every level, so it opens as a flow ready to be rewired. A notice says how many links were added, and Undo removes them. Notes that already have a callout, even an empty one, are not changed by opening them.
 
 ## 0.1.1

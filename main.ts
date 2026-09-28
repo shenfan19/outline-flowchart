@@ -4,22 +4,22 @@ import OutlineApp from './src/OutlineApp.vue';
 import { setPlugin } from './src/pluginContext';
 import './src/styles.css';
 
-const VIEW_TYPE_BLOCK_FLOW = 'block-flow-view';
+const VIEW_TYPE_OUTLINE_FLOWCHART = 'outline-flowchart-view';
 
-export default class BlockFlowPlugin extends Plugin {
+export default class OutlineFlowchartPlugin extends Plugin {
 	async onload() {
 		setPlugin(this);
 
-		this.registerView(VIEW_TYPE_BLOCK_FLOW, (leaf) => new BlockFlowView(leaf));
+		this.registerView(VIEW_TYPE_OUTLINE_FLOWCHART, (leaf) => new OutlineFlowchartView(leaf));
 
-		this.addRibbonIcon('blocks', 'Open note as block flow', () => {
+		this.addRibbonIcon('blocks', 'Open note as outline flowchart', () => {
 			const file = this.app.workspace.getActiveFile();
 			if (file?.extension === 'md') void this.openFlow(file);
 		});
 
 		this.addCommand({
 			id: 'open-view',
-			name: 'Open current note as block flow',
+			name: 'Open current note as outline flowchart',
 			checkCallback: (checking) => {
 				const file = this.app.workspace.getActiveFile();
 				if (file?.extension !== 'md') return false;
@@ -31,16 +31,16 @@ export default class BlockFlowPlugin extends Plugin {
 		this.registerEvent(this.app.workspace.on('file-menu', (menu, file) => {
 			if (!(file instanceof TFile) || file.extension !== 'md') return;
 			menu.addItem((item) => item
-				.setTitle('Open as block flow')
+				.setTitle('Open as outline flowchart')
 				.setIcon('blocks')
 				.onClick(() => this.openFlow(file)));
 		}));
 
 		// A view follows its note when the note is renamed or moved.
 		this.registerEvent(this.app.vault.on('rename', (file, oldPath) => {
-			for (const leaf of this.app.workspace.getLeavesOfType(VIEW_TYPE_BLOCK_FLOW)) {
+			for (const leaf of this.app.workspace.getLeavesOfType(VIEW_TYPE_OUTLINE_FLOWCHART)) {
 				const view = leaf.view;
-				if (view instanceof BlockFlowView && view.filePath === oldPath) void view.showFile(file.path);
+				if (view instanceof OutlineFlowchartView && view.filePath === oldPath) void view.showFile(file.path);
 			}
 		}));
 	}
@@ -49,20 +49,20 @@ export default class BlockFlowPlugin extends Plugin {
 	// goes away, so no view keeps running code from a copy that was
 	// disabled or replaced. The tabs stay open.
 	onunload() {
-		for (const leaf of this.app.workspace.getLeavesOfType(VIEW_TYPE_BLOCK_FLOW)) {
-			if (leaf.view instanceof BlockFlowView) leaf.view.unmountApp();
+		for (const leaf of this.app.workspace.getLeavesOfType(VIEW_TYPE_OUTLINE_FLOWCHART)) {
+			if (leaf.view instanceof OutlineFlowchartView) leaf.view.unmountApp();
 		}
 	}
 
-	// Opens `file` in a block flow tab, reusing one that already shows it.
+	// Opens `file` in an outline flowchart tab, reusing one that already shows it.
 	// A note opened for the first time gets its sections linked in note
 	// order, see linkNewNote in OutlineApp.vue.
 	async openFlow(file: TFile) {
 		const { workspace } = this.app;
-		const existing = workspace.getLeavesOfType(VIEW_TYPE_BLOCK_FLOW)
-			.find((leaf) => leaf.view instanceof BlockFlowView && leaf.view.filePath === file.path);
+		const existing = workspace.getLeavesOfType(VIEW_TYPE_OUTLINE_FLOWCHART)
+			.find((leaf) => leaf.view instanceof OutlineFlowchartView && leaf.view.filePath === file.path);
 		const leaf = existing ?? workspace.getLeaf('tab');
-		if (!existing) await leaf.setViewState({ type: VIEW_TYPE_BLOCK_FLOW, active: true, state: { file: file.path } });
+		if (!existing) await leaf.setViewState({ type: VIEW_TYPE_OUTLINE_FLOWCHART, active: true, state: { file: file.path } });
 		await workspace.revealLeaf(leaf);
 	}
 }
@@ -71,7 +71,7 @@ interface FlowViewState extends Record<string, unknown> {
 	file?: string;
 }
 
-class BlockFlowView extends ItemView {
+class OutlineFlowchartView extends ItemView {
 	filePath: string | null = null;
 	private vueApp: VueApp | null = null;
 
@@ -80,11 +80,11 @@ class BlockFlowView extends ItemView {
 	}
 
 	getViewType() {
-		return VIEW_TYPE_BLOCK_FLOW;
+		return VIEW_TYPE_OUTLINE_FLOWCHART;
 	}
 
 	getDisplayText() {
-		return this.filePath ? this.filePath.slice(this.filePath.lastIndexOf('/') + 1).replace(/\.md$/i, '') : 'Block flow';
+		return this.filePath ? this.filePath.slice(this.filePath.lastIndexOf('/') + 1).replace(/\.md$/i, '') : 'Outline flowchart';
 	}
 
 	getIcon() {
@@ -104,7 +104,7 @@ class BlockFlowView extends ItemView {
 	}
 
 	async showFile(path: string) {
-		await this.leaf.setViewState({ type: VIEW_TYPE_BLOCK_FLOW, state: { file: path } });
+		await this.leaf.setViewState({ type: VIEW_TYPE_OUTLINE_FLOWCHART, state: { file: path } });
 	}
 
 	async onOpen() {
@@ -121,7 +121,7 @@ class BlockFlowView extends ItemView {
 		container.empty();
 		container.addClass('bf-view');
 		if (!this.filePath) {
-			container.createDiv({ cls: 'bf-view__empty', text: 'Open a note with "Open current note as block flow".' });
+			container.createDiv({ cls: 'bf-view__empty', text: 'Open a note with "Open current note as outline flowchart".' });
 			return;
 		}
 		this.vueApp = createApp(OutlineApp, { filePath: this.filePath });

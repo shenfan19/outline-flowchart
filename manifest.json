@@ -1,9 +1,9 @@
 {
-	"id": "block-flow",
-	"name": "Block Flow",
+	"id": "outline-flowchart",
+	"name": "Outline Flowchart",
 	"version": "0.1.2",
 	"minAppVersion": "1.7.2",
-	"description": "Design a long piece as linked blocks. See a note’s headings as nested boxes, link them to set the reading order, and move whole sections, in plain Markdown.",
+	"description": "Edit the structure of a long note as a flowchart of its headings. Link sections to set the reading order, drag them to regroup, and reorder the note, all in plain Markdown.",
 	"author": "Fan Shen",
 	"authorUrl": "https://github.com/shenfan19",
 	"isDesktopOnly": false

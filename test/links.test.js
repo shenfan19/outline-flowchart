@@ -36,7 +36,7 @@ test('adds ids under both headings and a callout under the title', () => {
   const read = readLinks(out);
   const rain = read.sections.find((s) => s.text === 'Rain');
   const reunion = read.sections.find((s) => s.text === 'Reunion');
-  assert.match(rain.blockId, /^bf-[a-z0-9]{4}$/);
+  assert.match(rain.blockId, /^of-[a-z0-9]{4}$/);
   assert.equal(out.split('\n')[rain.line + 1], `^${rain.blockId}`);
   // Reunion's text followed its heading directly, so a blank line is added.
   assert.deepEqual(out.split('\n').slice(reunion.line, reunion.line + 4), ['## Reunion', `^${reunion.blockId}`, '', 'They met.']);
@@ -96,7 +96,7 @@ test('reorder puts the note in reading order, export drops the flow markup', () 
   assert.ok(reordered.includes('## Rain\n^'), 'ids travel with their headings');
   assert.equal(reorderByFlow(reordered), reordered, 'reordering twice changes nothing');
   const exported = exportText(out);
-  assert.ok(!exported.includes('[!flow]') && !exported.includes('^bf-'));
+  assert.ok(!exported.includes('[!flow]') && !exported.includes('^of-'));
   assert.ok(exported.startsWith('# Novel\n\nIntro.\n\n## Letter\n\nA letter.\n\n## Reunion\n\nThey met.'));
 });
 
