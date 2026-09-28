@@ -13,7 +13,7 @@ export const LEAF_WIDTH = 200;
 export const LEAF_HEIGHT = 34;
 export const HEADER_HEIGHT = 30;
 export const PAD = 10;
-export const GAP = 8;
+export const GAP = 16;
 export const ROOT_GAP = 40;
 
 // `order` maps a parent id ('' for the top level) to its children's ids in

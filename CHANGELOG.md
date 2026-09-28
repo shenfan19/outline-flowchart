@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.1.1
+
+### Added
+
+- Dashed arrows show the order sections already have from the note wherever no link orders them yet, so a note opens as a flow. Nothing is written for them; right-click one and choose **Make this a link** to keep it. **Show note-order arrows** in View turns them off.
+- **Redo**, next to Undo.
+- **Show numbers** in View shows or hides the reading-order number on each box.
+
+### Changed
+
+- The buttons on the left are three groups: **Overview** and **Export**; **Undo**, **Redo** and **Reorder**; and View, with the flow direction and the two switches. View settings are kept between sessions.
+- Subsections inside a frame are spaced further apart, so the arrows between them show.
+
 ## 0.1.0
 
 First version.

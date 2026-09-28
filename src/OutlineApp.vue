@@ -6,16 +6,33 @@
         <div class="bf-card__stats">{{ sectionCount }} headings · {{ links.length }} links</div>
         <div class="bf-card__row">
           <button class="mod-cta" title="Fit everything in the view" @click="overview">Overview</button>
-          <button :disabled="!undoStack.length" title="Undo the last move" @click="undo">Undo</button>
+          <button class="mod-cta" title="Write the note in reading order to a new note, without the flow markup" @click="exportNote">Export</button>
         </div>
+      </div>
+
+      <div class="bf-card">
+        <div class="bf-card__label">Edit</div>
         <div class="bf-card__row">
-          <button title="Put the sections of the note in reading order" @click="reorderNote">Reorder note</button>
-          <button title="Write the note in reading order to a new note, without the flow markup" @click="exportNote">Export</button>
+          <button :disabled="!undoStack.length" title="Undo the last change to the note" @click="undo">Undo</button>
+          <button :disabled="!redoStack.length" title="Redo the change just undone" @click="redo">Redo</button>
+          <button title="Put the sections of the note in reading order" @click="reorderNote">Reorder</button>
         </div>
-        <select v-model="direction" class="dropdown" @change="onDirectionChange">
-          <option value="LR">Chapters left to right</option>
-          <option value="TB">Chapters top to bottom</option>
+      </div>
+
+      <div class="bf-card">
+        <div class="bf-card__label">View</div>
+        <select v-model="direction" class="dropdown" title="Direction the chapters follow each other in" @change="onViewChange">
+          <option value="LR">Left to right</option>
+          <option value="TB">Top to bottom</option>
         </select>
+        <label class="bf-check">
+          <input v-model="showNumbers" type="checkbox" @change="onViewChange">
+          Show numbers
+        </label>
+        <label class="bf-check" title="Dashed arrows between neighbouring sections that no link orders yet, in the order of the note">
+          <input v-model="showImplied" type="checkbox" @change="onViewChange">
+          Show note-order arrows
+        </label>
       </div>
     </div>
 
@@ -87,10 +104,13 @@ const content = ref('');
 const loaded = ref(false);
 const error = ref(null);
 const direction = ref('LR');
+const showNumbers = ref(true);
+const showImplied = ref(true);
 // Bumped to make Vue Flow put every box back where the layout says, e.g.
 // after a drag that changed nothing.
 const layoutVersion = ref(0);
 const undoStack = shallowRef([]);
+const redoStack = shallowRef([]);
 
 const noteName = computed(() => props.filePath.slice(props.filePath.lastIndexOf('/') + 1).replace(/\.md$/i, ''));
 const read = computed(() => readLinks(content.value));
@@ -142,7 +162,7 @@ const nodes = computed(() => {
       text: item.section.text,
       level: item.section.level,
       depth: item.depth,
-      rank: rankOf.value.get(item.id),
+      rank: showNumbers.value ? rankOf.value.get(item.id) : null,
       frame: item.section.children.length > 0
     },
     // Taking a heading out of the note is not something a key press on the
@@ -169,9 +189,44 @@ const pickHandles = (a, b) => {
 // A link that closes a loop cannot be followed in reading order; red.
 const LOOP_COLOR = '#d32f2f';
 
+// Neighbours in reading order that no link of their own orders: the order
+// they have comes from the note. Shown as dashed arrows so the canvas reads
+// as a flow from the start; nothing is written to the note for them.
+const impliedLinks = computed(() => {
+  if (!showImplied.value) return [];
+  const linked = new Set(links.value.map((l) => `${l.source}->${l.target}`));
+  const out = [];
+  for (const ids of reading.value.order.values()) {
+    for (let i = 0; i + 1 < ids.length; i++) {
+      if (!linked.has(`${ids[i]}->${ids[i + 1]}`)) out.push({ source: ids[i], target: ids[i + 1] });
+    }
+  }
+  return out;
+});
+
+const IMPLIED_PREFIX = 'implied:';
+const IMPLIED_COLOR = 'var(--text-faint, #9aa0a6)';
+
 const edges = computed(() => {
   const at = new Map(items.value.map((i) => [i.id, i]));
-  return links.value.map((link) => {
+  const implied = impliedLinks.value.map((link) => {
+    const a = at.get(link.source);
+    const b = at.get(link.target);
+    const handles = a && b ? pickHandles(a, b) : HANDLES.bottom;
+    return {
+      id: `${IMPLIED_PREFIX}${link.source}->${link.target}`,
+      source: link.source,
+      target: link.target,
+      sourceHandle: handles.source,
+      targetHandle: handles.target,
+      zIndex: 1000,
+      deletable: false,
+      class: 'bf-implied',
+      style: { stroke: IMPLIED_COLOR, strokeDasharray: '5 4' },
+      markerEnd: { type: MarkerType.ArrowClosed, color: IMPLIED_COLOR }
+    };
+  });
+  return [...implied, ...links.value.map((link) => {
     const a = at.get(link.source);
     const b = at.get(link.target);
     const handles = a && b ? pickHandles(a, b) : HANDLES.bottom;
@@ -185,7 +240,7 @@ const edges = computed(() => {
       zIndex: 1000,
       ...(loop && { style: { stroke: LOOP_COLOR }, markerEnd: { type: MarkerType.ArrowClosed, color: LOOP_COLOR } })
     };
-  });
+  })];
 });
 
 const file = () => {
@@ -231,6 +286,8 @@ const scheduleReload = () => {
 onMounted(async () => {
   const saved = (await plugin?.loadData())?.view;
   if (saved?.direction) direction.value = saved.direction;
+  if (typeof saved?.showNumbers === 'boolean') showNumbers.value = saved.showNumbers;
+  if (typeof saved?.showImplied === 'boolean') showImplied.value = saved.showImplied;
   await load();
   modifyRef = app.vault.on('modify', (f) => {
     if (f.path === props.filePath) scheduleReload();
@@ -242,12 +299,18 @@ onUnmounted(() => {
   if (reloadTimer) activeWindow.clearTimeout(reloadTimer);
 });
 
-const onDirectionChange = async () => {
-  layoutVersion.value++;
-  await nextTick();
-  fitView({ padding: 0.15 });
+// View settings are shared by every note and kept in the plugin's data.
+const onViewChange = async (event) => {
+  if (event?.target?.tagName === 'SELECT') {
+    layoutVersion.value++;
+    await nextTick();
+    fitView({ padding: 0.15 });
+  }
   const data = (await plugin?.loadData()) ?? {};
-  await plugin?.saveData({ ...data, view: { ...data.view, direction: direction.value } });
+  await plugin?.saveData({
+    ...data,
+    view: { ...data.view, direction: direction.value, showNumbers: showNumbers.value, showImplied: showImplied.value }
+  });
 };
 
 const overview = () => fitView({ padding: 0.15 });
@@ -272,6 +335,7 @@ const edit = async (transform) => {
   });
   if (after !== null && after !== before) {
     undoStack.value = [...undoStack.value.slice(-(UNDO_LIMIT - 1)), { before, after }];
+    redoStack.value = [];
     content.value = after;
   }
   layoutVersion.value++;
@@ -361,7 +425,7 @@ const unlink = (sourceId, targetId) =>
 // A selected link removed with Delete or Backspace.
 const onEdgesChange = (changes) => {
   for (const change of changes) {
-    if (change.type !== 'remove') continue;
+    if (change.type !== 'remove' || change.id.startsWith(IMPLIED_PREFIX)) continue;
     const edge = edges.value.find((e) => e.id === change.id);
     if (edge) void unlink(edge.source, edge.target);
   }
@@ -370,6 +434,11 @@ const onEdgesChange = (changes) => {
 const onEdgeContextMenu = ({ event, edge }) => {
   event.preventDefault();
   const menu = new Menu();
+  if (edge.id.startsWith(IMPLIED_PREFIX)) {
+    menu.addItem((item) => item.setTitle('Make this a link').setIcon('link').onClick(() => linkSections(edge.source, edge.target)));
+    menu.showAtMouseEvent(event);
+    return;
+  }
   menu.addItem((item) => item.setTitle('Open the earlier heading').setIcon('arrow-left').onClick(() => openSection(edge.source)));
   menu.addItem((item) => item.setTitle('Open the later heading').setIcon('arrow-right').onClick(() => openSection(edge.target)));
   menu.addSeparator();
@@ -399,23 +468,31 @@ const exportNote = async () => {
   await pane.open(path, () => ({ line: 0, ch: 0 }));
 };
 
-// Puts the note back as it was before the last move, unless it was edited
-// since.
-const undo = async () => {
-  const step = undoStack.value[undoStack.value.length - 1];
+// Undo puts the note back as it was before the last change, and redo puts
+// that change back; either is skipped when the note was edited since, so
+// neither can overwrite newer text.
+const replay = async (from, to, step, kind) => {
   const f = file();
   if (!step || !f) return;
-  let undone = false;
+  const [expected, next] = kind === 'undo' ? [step.after, step.before] : [step.before, step.after];
+  let done = false;
   await app.vault.process(f, (text) => {
-    if (text !== step.after) return text;
-    undone = true;
-    return step.before;
+    if (text !== expected) return text;
+    done = true;
+    return next;
   });
-  undoStack.value = undoStack.value.slice(0, -1);
-  if (undone) content.value = step.before;
-  else new Notice('The note was edited after that move, so it was not undone.');
+  from.value = from.value.slice(0, -1);
+  if (done) {
+    content.value = next;
+    to.value = [...to.value, step];
+  } else {
+    new Notice(`The note was edited since, so the change was not ${kind === 'undo' ? 'undone' : 'redone'}.`);
+  }
   layoutVersion.value++;
 };
+
+const undo = () => replay(undoStack, redoStack, undoStack.value[undoStack.value.length - 1], 'undo');
+const redo = () => replay(redoStack, undoStack, redoStack.value[redoStack.value.length - 1], 'redo');
 
 // ---- Dragging -------------------------------------------------------------
 
@@ -471,7 +548,7 @@ const onNodeContextMenu = ({ event, node }) => {
     .setDisabled(!demote).onClick(() => moveToTarget(node.id, demote)));
   if (undoStack.value.length) {
     menu.addSeparator();
-    menu.addItem((item) => item.setTitle('Undo last move').setIcon('undo').onClick(undo));
+    menu.addItem((item) => item.setTitle('Undo').setIcon('undo').onClick(undo));
   }
   menu.showAtMouseEvent(event);
 };
@@ -494,6 +571,9 @@ const onNodeContextMenu = ({ event, node }) => {
   top: 12px;
   left: 12px;
   z-index: 10;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
 }
 
 .bf-card {
@@ -515,6 +595,18 @@ const onNodeContextMenu = ({ event, node }) => {
   overflow: hidden;
   white-space: nowrap;
   text-overflow: ellipsis;
+}
+
+.bf-card__label {
+  font-weight: 600;
+  color: var(--text-muted, #666);
+}
+
+.bf-check {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  cursor: pointer;
 }
 
 .bf-card__stats {

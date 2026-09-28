@@ -21,7 +21,7 @@
     <Handle type="source" :position="Position.Left" id="left-source" class="bf-handle" />
 
     <div class="bf-sec__title">
-      <span class="bf-sec__rank" title="Place in reading order among its siblings">{{ data.rank }}</span>
+      <span v-if="data.rank" class="bf-sec__rank" title="Place in reading order among its siblings">{{ data.rank }}</span>
       <span class="bf-sec__text">{{ data.text }}</span>
     </div>
   </div>
