@@ -12,7 +12,7 @@ export default class OutlineFlowchartPlugin extends Plugin {
 
 		this.registerView(VIEW_TYPE_OUTLINE_FLOWCHART, (leaf) => new OutlineFlowchartView(leaf));
 
-		this.addRibbonIcon('blocks', 'Open note as outline flowchart', () => {
+		this.addRibbonIcon('network', 'Open note as outline flowchart', () => {
 			const file = this.app.workspace.getActiveFile();
 			if (file?.extension === 'md') void this.openFlow(file);
 		});
@@ -32,7 +32,7 @@ export default class OutlineFlowchartPlugin extends Plugin {
 			if (!(file instanceof TFile) || file.extension !== 'md') return;
 			menu.addItem((item) => item
 				.setTitle('Open as outline flowchart')
-				.setIcon('blocks')
+				.setIcon('network')
 				.onClick(() => this.openFlow(file)));
 		}));
 
@@ -88,7 +88,7 @@ class OutlineFlowchartView extends ItemView {
 	}
 
 	getIcon() {
-		return 'blocks';
+		return 'network';
 	}
 
 	getState(): Record<string, unknown> {
