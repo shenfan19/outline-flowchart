@@ -3,7 +3,7 @@
 	"name": "Outline Flowchart",
 	"version": "0.1.2",
 	"minAppVersion": "1.7.2",
-	"description": "Edit the structure of a long note as a flowchart of its headings. Link sections to set the reading order, drag them to regroup, and reorder the note, all in plain Markdown.",
+	"description": "Write documents as blocks on a flowchart.",
 	"author": "Fan Shen",
 	"authorUrl": "https://github.com/shenfan19",
 	"isDesktopOnly": false
