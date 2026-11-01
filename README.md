@@ -16,7 +16,7 @@ Open any note with **Outline Flowchart: Open current note as outline flowchart**
 - **Undo** and **Redo** step through your changes, unless the note was edited since.
 - **View**: flow direction, reading-order numbers on the boxes, and the dashed note-order arrows.
 
-Links are written into a `[!flow]` callout near the top of the note as ordinary links, so they show up in backlinks and the graph view. A linked heading gets a block id such as `^of-7jvr` on the line below it, which Obsidian hides in reading view. Details are in [SYNTAX_ai.md](SYNTAX_ai.md).
+Links are written into a `[!flow]` callout near the top of the note as ordinary links, so they show up in backlinks and the graph view. A linked heading gets a block id such as `^of-7jvr` on the line below it, which Obsidian hides in reading view. Details are in [SYNTAX.md](SYNTAX.md).
 
 ## Your notes
 
