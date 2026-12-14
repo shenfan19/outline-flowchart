@@ -62,8 +62,8 @@
 <script setup>
 import { computed } from 'vue';
 import RailCard from './RailCard.vue';
-import { DIRECTIONS, branchFor, isVertical } from '../outline/layout.js';
-import { LIMITS } from '../view/settings.js';
+import { DIRECTIONS, branchFor, isVertical } from '../outline/layout.ts';
+import { LIMITS } from '../view/settings.ts';
 
 const props = defineProps({
   view: { type: Object, required: true },

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {
   readLinks, sectionLinks, readingOrder, addLink, removeLink, refreshLinkTitles, linkInNoteOrder,
   moveInFlow, promoteTarget, demoteTarget
-} from '../src/outline/links.js';
+} from '../src/outline/links.ts';
 
 const NOTE = `# Novel
 

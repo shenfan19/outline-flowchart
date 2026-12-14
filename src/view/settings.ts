@@ -2,7 +2,8 @@
 // the box size they give. A saved value of the wrong kind falls back to
 // its default, so settings from an older version always load.
 
-import { DIRECTIONS, ALIGNS, branchFor } from '../outline/layout.js';
+import { DIRECTIONS, ALIGNS, branchFor } from '../outline/layout.ts';
+import type { Direction, Align } from '../outline/layout.ts';
 
 // Shapes a branch line can take. Links are always straight.
 export const BRANCH_SHAPES = [
@@ -13,7 +14,37 @@ export const BRANCH_SHAPES = [
   { value: 'straight', label: 'Straight' }
 ];
 
-export const DEFAULT_VIEW = {
+export interface ViewSettings {
+  flow: Direction;
+  branch: Direction;
+  align: Align;
+  showNumbers: boolean;
+  showImplied: boolean;
+  showWords: boolean;
+  previewLines: number;
+  levelColors: boolean;
+}
+
+export interface StyleSettings {
+  fontFamily: string;
+  fontSize: number;
+  previewSize: number;
+  boxWidth: number;
+  textColor: string;
+  backgroundColor: string;
+  borderColor: string;
+  branchShape: string;
+  branchWidth: number;
+  branchColor: string;
+  linkWidth: number;
+  linkColor: string;
+  arrowSize: number;
+}
+
+// Saved settings as read back from the plugin's data: anything at all.
+type Saved = Record<string, unknown> | null | undefined;
+
+export const DEFAULT_VIEW: ViewSettings = {
   flow: 'down',
   branch: 'right',
   align: 'start',
@@ -28,7 +59,7 @@ export const DEFAULT_VIEW = {
 // set apart: branches, from a section to its subsections, show the
 // structure; links, arrows written in the flow callout, set the reading
 // order.
-export const DEFAULT_STYLE = {
+export const DEFAULT_STYLE: StyleSettings = {
   fontFamily: '',
   fontSize: 13,
   previewSize: 11,
@@ -44,7 +75,7 @@ export const DEFAULT_STYLE = {
   arrowSize: 16
 };
 
-export const LIMITS = {
+export const LIMITS: Record<string, [number, number]> = {
   fontSize: [8, 32],
   previewSize: [8, 24],
   boxWidth: [120, 480],
@@ -54,21 +85,28 @@ export const LIMITS = {
   previewLines: [0, 6]
 };
 
-const pick = (defaults, saved, check) => {
-  const out = { ...defaults };
-  for (const key of Object.keys(defaults)) {
+// The defaults, with every saved value of the same kind that `check`
+// accepts put in their place.
+function pick<T extends object>(defaults: T, saved: Saved, check: (key: string, value: unknown) => boolean): T {
+  const out: Record<string, unknown> = { ...(defaults as Record<string, unknown>) };
+  for (const [key, fallback] of Object.entries(defaults)) {
     const value = saved?.[key];
-    if (value !== undefined && typeof value === typeof defaults[key] && check(key, value)) out[key] = value;
+    if (value !== undefined && typeof value === typeof fallback && check(key, value)) out[key] = value;
   }
-  return out;
+  return out as T;
+}
+
+const inRange = (key: string, value: unknown) => {
+  const limits = LIMITS[key];
+  return !limits || (typeof value === 'number' && value >= limits[0] && value <= limits[1]);
 };
 
-const inRange = (key, value) => !LIMITS[key] || (value >= LIMITS[key][0] && value <= LIMITS[key][1]);
+const isOneOf = (list: readonly string[], value: unknown) => typeof value === 'string' && list.includes(value);
 
-export function loadView(saved) {
+export function loadView(saved?: Saved): ViewSettings {
   const view = pick(DEFAULT_VIEW, saved, (key, value) => {
-    if (key === 'flow' || key === 'branch') return DIRECTIONS.includes(value);
-    if (key === 'align') return ALIGNS.includes(value);
+    if (key === 'flow' || key === 'branch') return isOneOf(DIRECTIONS, value);
+    if (key === 'align') return isOneOf(ALIGNS, value);
     return inRange(key, value);
   });
   view.branch = branchFor(view.flow, view.branch);
@@ -77,20 +115,20 @@ export function loadView(saved) {
 
 // Settings saved by 0.3.0 had one line width for both kinds of line, the
 // branch shape in the view, and named branches tree lines.
-const fromOlder = (style, view) => ({
+const fromOlder = (style: Saved, view: Saved): Saved => ({
   ...(style?.lineWidth !== undefined && { branchWidth: style.lineWidth, linkWidth: style.lineWidth }),
   ...(style?.treeColor !== undefined && { branchColor: style.treeColor }),
   ...(view?.treeEdge !== undefined && { branchShape: view.treeEdge }),
   ...style
 });
 
-export const loadStyle = (saved, savedView) => pick(DEFAULT_STYLE, fromOlder(saved, savedView), (key, value) => {
+export const loadStyle = (saved?: Saved, savedView?: Saved): StyleSettings => pick(DEFAULT_STYLE, fromOlder(saved, savedView), (key, value) => {
   if (key === 'branchShape') return BRANCH_SHAPES.some((t) => t.value === value);
   return inRange(key, value);
 });
 
 // Box height: the title line, and the preview lines when shown.
-export function boxHeight(view, style) {
+export function boxHeight(view: ViewSettings, style: StyleSettings): number {
   const title = Math.round(style.fontSize * 1.5) + 14;
   if (!view.previewLines) return title;
   return title + Math.ceil(view.previewLines * style.previewSize * 1.45) + 4;

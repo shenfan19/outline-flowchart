@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { loadView, loadStyle, DEFAULT_STYLE } from '../src/view/settings.js';
+import { loadView, loadStyle, DEFAULT_STYLE } from '../src/view/settings.ts';
 
 test('settings from 0.3.0 carry over to branches and links', () => {
   const style = loadStyle({ lineWidth: 2.5, treeColor: '#112233', linkColor: '#445566' }, { treeEdge: 'straight', linkEdge: 'step' });

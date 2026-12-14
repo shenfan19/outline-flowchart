@@ -12,6 +12,37 @@ const HEADING = /^(#{1,6})[ \t]+(.*?)(?:[ \t]+#+)?[ \t]*$/;
 
 export const MAX_LEVEL = 6;
 
+export interface Heading {
+  level: number;
+  text: string;
+  line: number;
+}
+
+// One heading and everything under it. [line, end) is its range of lines,
+// children included. blockId and idLine are filled in by readLinks.
+export interface Section {
+  id: string;
+  level: number;
+  text: string;
+  line: number;
+  end: number;
+  parent: Section | null;
+  children: Section[];
+  depth: number;
+  blockId: string | null;
+  idLine: number | null;
+}
+
+export interface Outline {
+  lines: string[];
+  bodyStart: number;
+  title: Heading | null;
+  baseLevel: number;
+  roots: Section[];
+  sections: Section[];
+  headings: Heading[];
+}
+
 // {lines, bodyStart, title, baseLevel, roots, sections}
 //
 // - bodyStart: first line after the frontmatter.
@@ -21,7 +52,7 @@ export const MAX_LEVEL = 6;
 // - roots: top-level sections in file order; each section is
 //   {id, level, text, line, end, parent, children, depth}, where [line, end)
 //   is its range of lines, children included.
-export function parseOutline(content) {
+export function parseOutline(content: string): Outline {
   const lines = content.split('\n');
   let bodyStart = 0;
   if (lines[0]?.replace(/\r$/, '') === '---') {
@@ -34,8 +65,8 @@ export function parseOutline(content) {
     }
   }
 
-  const headings = [];
-  let fence = null;
+  const headings: Heading[] = [];
+  let fence: string | null = null;
   for (let i = bodyStart; i < lines.length; i++) {
     const line = lines[i].replace(/\r$/, '');
     const f = FENCE.exec(line);
@@ -51,7 +82,7 @@ export function parseOutline(content) {
     if (h) headings.push({ level: h[1].length, text: h[2].trim(), line: i });
   }
 
-  let title = null;
+  let title: Heading | null = null;
   const h1s = headings.filter((h) => h.level === 1);
   if (h1s.length === 1 && headings.some((h) => h.level > 1) && headings[0] === h1s[0]) title = h1s[0];
   const body = headings.filter((h) => h !== title);
@@ -59,8 +90,8 @@ export function parseOutline(content) {
 
   // Stable ids from the heading text and how many headings before it share
   // that text, so an edit elsewhere in the note does not rename every node.
-  const seen = new Map();
-  const sections = body.map((h, k) => {
+  const seen = new Map<string, number>();
+  const sections = body.map((h, k): Section => {
     const n = (seen.get(h.text) ?? 0) + 1;
     seen.set(h.text, n);
     let end = lines.length;
@@ -70,11 +101,11 @@ export function parseOutline(content) {
         break;
       }
     }
-    return { id: n > 1 ? `${h.text}#${n}` : h.text, level: h.level, text: h.text, line: h.line, end, parent: null, children: [], depth: 0 };
+    return { id: n > 1 ? `${h.text}#${n}` : h.text, level: h.level, text: h.text, line: h.line, end, parent: null, children: [], depth: 0, blockId: null, idLine: null };
   });
 
-  const roots = [];
-  const stack = [];
+  const roots: Section[] = [];
+  const stack: Section[] = [];
   for (const s of sections) {
     while (stack.length && stack[stack.length - 1].level >= s.level) stack.pop();
     const parent = stack[stack.length - 1] ?? null;
@@ -87,27 +118,27 @@ export function parseOutline(content) {
   return { lines, bodyStart, title, baseLevel, roots, sections, headings: body };
 }
 
-const findSection = (outline, line) => outline.sections.find((s) => s.line === line) ?? null;
+const findSection = (outline: Outline, line: number) => outline.sections.find((s) => s.line === line) ?? null;
 
-const isInside = (section, maybeAncestor) => {
-  for (let s = section; s; s = s.parent) if (s === maybeAncestor) return true;
+const isInside = (section: Section, maybeAncestor: Section) => {
+  for (let s: Section | null = section; s; s = s.parent) if (s === maybeAncestor) return true;
   return false;
 };
 
 // Deepest heading level found in a subtree.
-const deepestLevel = (s) => Math.max(s.level, ...s.children.map(deepestLevel));
+const deepestLevel = (s: Section): number => Math.max(s.level, ...s.children.map(deepestLevel));
 
 // Level a section gets when it becomes a child of `parent`, or a top-level
 // section when `parent` is null: the level its new siblings already use, or
 // one below the parent when it has none yet.
-function levelUnder(outline, parent, except) {
+function levelUnder(outline: Outline, parent: Section | null, except: Section | null) {
   const siblings = (parent ? parent.children : outline.roots).filter((c) => c !== except);
   if (siblings.length) return siblings[0].level;
   return parent ? parent.level + 1 : outline.baseLevel;
 }
 
 // Why a move cannot be done, or null when it can.
-export function moveProblem(content, fromLine, toParentLine) {
+export function moveProblem(content: string, fromLine: number, toParentLine: number | null): string | null {
   const outline = parseOutline(content);
   const section = findSection(outline, fromLine);
   if (!section) return 'No heading on that line.';
@@ -125,11 +156,12 @@ export function moveProblem(content, fromLine, toParentLine) {
 // `index` counts the new siblings without the moved section itself. Returns
 // the new content, or the old content unchanged when the move is not
 // possible (see moveProblem).
-export function moveSection(content, fromLine, toParentLine, index) {
+export function moveSection(content: string, fromLine: number, toParentLine: number | null, index: number): string {
   if (moveProblem(content, fromLine, toParentLine)) return content;
   const outline = parseOutline(content);
   const { lines } = outline;
   const section = findSection(outline, fromLine);
+  if (!section) return content;
   const parent = toParentLine === null ? null : findSection(outline, toParentLine);
   const delta = levelUnder(outline, parent, section) - section.level;
 
@@ -144,7 +176,7 @@ export function moveSection(content, fromLine, toParentLine, index) {
   // next sibling, or at the end of the parent (the end of the note for a
   // top-level move).
   const siblings = (parent ? parent.children : outline.roots).filter((c) => c !== section);
-  let at;
+  let at: number;
   if (index < siblings.length) at = siblings[Math.max(0, index)].line;
   else if (parent) at = parent.end;
   else at = lines.length;
@@ -161,7 +193,7 @@ export function moveSection(content, fromLine, toParentLine, index) {
 
 // Inserts `block` at `at`, keeping one blank line between it and the text
 // on either side, and a trailing newline at the end of the note.
-function joinBlock(rest, at, block) {
+function joinBlock(rest: string[], at: number, block: string[]) {
   const body = [...block];
   while (body.length && body[body.length - 1].trim() === '') body.pop();
   const before = rest.slice(0, at);
@@ -179,7 +211,7 @@ function joinBlock(rest, at, block) {
 }
 
 // Heading text that keeps the note's structure: one line, and not empty.
-export function headingProblem(text) {
+export function headingProblem(text: string): string | null {
   if (!text.trim()) return 'Enter a title.';
   if (/[\r\n]/.test(text)) return 'A heading is one line.';
   return null;
@@ -187,7 +219,7 @@ export function headingProblem(text) {
 
 // Gives the heading on `line` the text `text`, keeping its level and any
 // block id at the end of the line.
-export function renameHeading(content, line, text) {
+export function renameHeading(content: string, line: number, text: string): string {
   const outline = parseOutline(content);
   const section = findSection(outline, line);
   if (!section || headingProblem(text)) return content;
@@ -203,7 +235,7 @@ export function renameHeading(content, line, text) {
 // section on `parentLine`, or as top-level section number `index` when that
 // is null, at the level its new siblings use. Returns the new content, or
 // the old content when the level would pass 6.
-export function insertSection(content, parentLine, index, text) {
+export function insertSection(content: string, parentLine: number | null, index: number, text: string): string {
   const outline = parseOutline(content);
   const parent = parentLine === null ? null : findSection(outline, parentLine);
   if ((parentLine !== null && !parent) || headingProblem(text)) return content;

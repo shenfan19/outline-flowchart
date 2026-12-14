@@ -1,7 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { flowOrder } from '../src/flow/order.js';
-import { buildManuscript, countWords, previewOf, stripFrontmatter } from '../src/flow/manuscript.js';
+import { flowOrder } from '../src/flow/order.ts';
 
 // Edges as the order module takes them.
 const graph = (nodes, pairs) => ({ nodes, edges: pairs.map(([source, target]) => ({ source, target })) });
@@ -18,18 +17,4 @@ test('unlinked blocks keep their written order, loops are reported', () => {
   const result = flowOrder(loop.nodes, loop.edges);
   assert.deepEqual(result.order, ['A', 'B', 'C']);
   assert.deepEqual([...result.loopEdges], ['C->A']);
-});
-
-test('manuscript, word count and preview', () => {
-  const blocks = [
-    { name: 'A', kind: 'text', body: 'First.' },
-    { name: 'B', kind: 'missing', body: '' },
-    { name: 'C', kind: 'doc', body: 'Second.' }
-  ];
-  assert.equal(buildManuscript(blocks), 'First.\n\nSecond.\n');
-  assert.equal(buildManuscript(blocks, { headings: 2, separator: '* * *' }), '## A\n\nFirst.\n\n* * *\n\n## C\n\nSecond.\n');
-  assert.equal(countWords('今天下雨 and it rained.'), 7);
-  assert.equal(previewOf('# Title\n\n> **Bold** start of [[Link|text]]'), 'Title');
-  assert.equal(previewOf('\n- **Bold** start of [[Link|text]]'), 'Bold start of text');
-  assert.equal(stripFrontmatter('---\na: 1\n---\nBody'), 'Body');
 });

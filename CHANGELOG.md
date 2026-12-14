@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.6.4
+
+### Changed
+
+- The logic modules are written in TypeScript, so the code is type-checked from end to end. Leftover code from 0.1 that nothing used any more is gone. Nothing changes in use.
+
 ## 0.6.3
 
 ### Changed

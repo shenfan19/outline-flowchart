@@ -170,9 +170,11 @@ class OutlineFlowchartView extends ItemView {
 	filePath: string | null = null;
 	private vueApp: VueApp | null = null;
 	private commands: FlowCommands | null = null;
+	private plugin: OutlineFlowchartPlugin;
 
-	constructor(leaf: WorkspaceLeaf, private plugin: OutlineFlowchartPlugin) {
+	constructor(leaf: WorkspaceLeaf, plugin: OutlineFlowchartPlugin) {
 		super(leaf);
+		this.plugin = plugin;
 		this.addAction(MARKDOWN_ICON, SWITCH_TO_MARKDOWN, () => void this.plugin.switchView(this.leaf));
 		// Undo and redo while this tab is the active one, as in an editor.
 		this.scope = new Scope(this.app.scope);

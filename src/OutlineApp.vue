@@ -66,16 +66,16 @@ import FilterCard from './components/FilterCard.vue';
 import { getApp, getPlugin } from './pluginContext';
 import {
   parseOutline, renameHeading, insertSection, headingProblem
-} from './outline/outline.js';
+} from './outline/outline.ts';
 import {
   readLinks, sectionLinks, readingOrder, addLink, removeLink, refreshLinkTitles,
   linkInNoteOrder, moveInFlow, promoteTarget, demoteTarget
-} from './outline/links.js';
-import { layoutOutline, dropTarget, HANDLES } from './outline/layout.js';
-import { sectionTexts } from './outline/sectionText.js';
-import { applyFilter, emptyFilter, isActive } from './outline/filter.js';
-import { loadView, loadStyle, boxHeight } from './view/settings.js';
-import { SidePane } from './ui/openInPane.js';
+} from './outline/links.ts';
+import { layoutOutline, dropTarget, HANDLES } from './outline/layout.ts';
+import { sectionTexts } from './outline/sectionText.ts';
+import { applyFilter, emptyFilter, isActive } from './outline/filter.ts';
+import { loadView, loadStyle, boxHeight } from './view/settings.ts';
+import { SidePane } from './ui/openInPane.ts';
 import { promptText } from './ui/prompt';
 
 const props = defineProps({

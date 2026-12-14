@@ -22,18 +22,46 @@
 // graph view. The text after | is the heading's title at the time of
 // writing, for people reading the note; the id is what counts.
 
-import { parseOutline, moveSection, moveProblem } from './outline.js';
-import { flowOrder } from '../flow/order.js';
+import { parseOutline, moveSection, moveProblem } from './outline.ts';
+import type { Outline, Section } from './outline.ts';
+import { flowOrder } from '../flow/order.ts';
 
 const CALLOUT_START = /^>\s*\[!flow\][-+]?(.*)$/i;
 const BLOCK_ID_LINE = /^\^([A-Za-z0-9-]+)\s*$/;
 const HEADING_TAIL_ID = /\s\^([A-Za-z0-9-]+)\s*$/;
 const WIKILINK = /\[\[([^\]|]*)(?:\|([^\]]*))?\]\]/g;
 
+// A link as written in the callout: block ids, and the callout line.
+export interface Link {
+  from: string;
+  to: string;
+  line: number;
+}
+
+// A link between two sections, by section id.
+export interface SectionLink {
+  source: string;
+  target: string;
+}
+
+export interface LinkRead {
+  outline: Outline;
+  sections: Section[];
+  lines: string[];
+  callout: { start: number; end: number } | null;
+  links: Link[];
+}
+
+// The note after a move, or unchanged with the reason it could not be done.
+export interface MoveResult {
+  content: string;
+  problem: string | null;
+}
+
 // Headings with their block ids: {sections (from parseOutline, each with
 // blockId and idLine when it has one), outline, callout: {start, end} or
 // null, links: [{from, to, line}] as block ids}.
-export function readLinks(content) {
+export function readLinks(content: string): LinkRead {
   const outline = parseOutline(content);
   const { lines } = outline;
 
@@ -62,7 +90,7 @@ export function readLinks(content) {
     }
   }
 
-  let callout = null;
+  let callout: LinkRead['callout'] = null;
   for (let i = outline.bodyStart; i < lines.length; i++) {
     if (!CALLOUT_START.test(lines[i])) continue;
     let end = i + 1;
@@ -71,7 +99,7 @@ export function readLinks(content) {
     break;
   }
 
-  const links = [];
+  const links: Link[] = [];
   if (callout) {
     for (let i = callout.start + 1; i < callout.end; i++) {
       const parts = lines[i].replace(/^>\s?/, '').split('->');
@@ -84,7 +112,9 @@ export function readLinks(content) {
         return hash === 0 ? target.slice(2) : null;
       });
       for (let k = 0; k + 1 < ids.length; k++) {
-        if (ids[k] && ids[k + 1] && ids[k] !== ids[k + 1]) links.push({ from: ids[k], to: ids[k + 1], line: i });
+        const from = ids[k];
+        const to = ids[k + 1];
+        if (from && to && from !== to) links.push({ from, to, line: i });
       }
     }
   }
@@ -93,10 +123,10 @@ export function readLinks(content) {
 
 // Links between sections that exist, as {source, target} section ids,
 // without duplicates.
-export function sectionLinks(read) {
-  const byBlock = new Map(read.sections.filter((s) => s.blockId).map((s) => [s.blockId, s]));
-  const seen = new Set();
-  const out = [];
+export function sectionLinks(read: LinkRead): SectionLink[] {
+  const byBlock = blockMap(read);
+  const seen = new Set<string>();
+  const out: SectionLink[] = [];
   for (const { from, to } of read.links) {
     const a = byBlock.get(from);
     const b = byBlock.get(to);
@@ -109,9 +139,16 @@ export function sectionLinks(read) {
   return out;
 }
 
-const pathToRoot = (s) => {
-  const path = [];
-  for (let x = s; x; x = x.parent) path.unshift(x);
+// Sections by block id.
+const blockMap = (read: LinkRead) => {
+  const map = new Map<string, Section>();
+  for (const s of read.sections) if (s.blockId) map.set(s.blockId, s);
+  return map;
+};
+
+const pathToRoot = (s: Section) => {
+  const path: Section[] = [];
+  for (let x: Section | null = s; x; x = x.parent) path.unshift(x);
   return path;
 };
 
@@ -120,23 +157,33 @@ const pathToRoot = (s) => {
 // hold them under their closest common parent, so a link from a subsection
 // of chapter A to one of chapter B puts A before B. Sections with no links
 // keep their order in the note. Also returns the links that close a loop.
-export function readingOrder(read) {
+interface Group {
+  ids: string[];
+  edges: { source: string; target: string; link: SectionLink }[];
+}
+
+export function readingOrder(read: LinkRead): { order: Map<string, string[]>; loopLinks: Set<string> } {
   const byId = new Map(read.sections.map((s) => [s.id, s]));
-  const groups = new Map();
-  const groupOf = (parent) => {
+  const groups = new Map<string, Group>();
+  const groupOf = (parent: Section | null): Group => {
     const key = parent ? parent.id : '';
-    if (!groups.has(key)) {
+    let group = groups.get(key);
+    if (!group) {
       const children = parent ? parent.children : read.outline.roots;
-      groups.set(key, { ids: children.map((c) => c.id), edges: [] });
+      group = { ids: children.map((c) => c.id), edges: [] };
+      groups.set(key, group);
     }
-    return groups.get(key);
+    return group;
   };
   groupOf(null);
   for (const s of read.sections) if (s.children.length) groupOf(s);
 
   for (const link of sectionLinks(read)) {
-    const pa = pathToRoot(byId.get(link.source));
-    const pb = pathToRoot(byId.get(link.target));
+    const a = byId.get(link.source);
+    const b = byId.get(link.target);
+    if (!a || !b) continue;
+    const pa = pathToRoot(a);
+    const pb = pathToRoot(b);
     let k = 0;
     while (k < pa.length && k < pb.length && pa[k] === pb[k]) k++;
     // One end holds the other: a heading linked to its own subsection says
@@ -146,8 +193,8 @@ export function readingOrder(read) {
     groupOf(parent).edges.push({ source: pa[k].id, target: pb[k].id, link });
   }
 
-  const order = new Map();
-  const loopLinks = new Set();
+  const order = new Map<string, string[]>();
+  const loopLinks = new Set<string>();
   for (const [key, g] of groups) {
     const { order: ids, loopEdges } = flowOrder(g.ids, g.edges);
     order.set(key, ids);
@@ -156,14 +203,14 @@ export function readingOrder(read) {
   return { order, loopLinks };
 }
 
-// Block ids this plugin writes start with this, so export can tell them
-// from ids the user wrote.
+// Block ids this plugin writes start with this, to tell them from ids the
+// user wrote.
 export const ID_PREFIX = 'of-';
 
 const randomId = () => `${ID_PREFIX}${Math.random().toString(36).slice(2, 6)}`;
 
-function newBlockId(read) {
-  const used = new Set(read.sections.map((s) => s.blockId).filter(Boolean));
+function newBlockId(read: LinkRead) {
+  const used = new Set(blockMap(read).keys());
   let id = randomId();
   while (used.has(id)) id = randomId();
   return id;
@@ -171,16 +218,16 @@ function newBlockId(read) {
 
 // Where the callout goes when there is none yet: after the frontmatter, and
 // after the note's title H1 when it has one.
-function calloutInsertLine(read) {
+function calloutInsertLine(read: LinkRead) {
   const { outline } = read;
   return outline.title ? outline.title.line + 1 : outline.bodyStart;
 }
 
-const linkText = (section) => `[[#^${section.blockId}|${section.text.replace(/[|\]]/g, ' ')}]]`;
+const linkText = (section: Section) => `[[#^${section.blockId}|${section.text.replace(/[|\]]/g, ' ')}]]`;
 
 // Gives the section whose heading is on `line` a block id on the line below
 // it, unless it has one. Returns {content, blockId}.
-function giveBlockId(content, line) {
+function giveBlockId(content: string, line: number): { content: string; blockId: string | null } {
   const read = readLinks(content);
   const s = read.sections.find((x) => x.line === line);
   if (!s) return { content, blockId: null };
@@ -197,11 +244,11 @@ function giveBlockId(content, line) {
 
 // Adds a link between two headings that have block ids, unless it is there
 // already, creating the callout if needed.
-function linkBlocks(content, fromId, toId) {
+function linkBlocks(content: string, fromId: string | null, toId: string | null): string {
   if (!fromId || !toId || fromId === toId) return content;
   const read = readLinks(content);
   if (read.links.some((l) => l.from === fromId && l.to === toId)) return content;
-  const byBlock = new Map(read.sections.filter((s) => s.blockId).map((s) => [s.blockId, s]));
+  const byBlock = blockMap(read);
   const from = byBlock.get(fromId);
   const to = byBlock.get(toId);
   if (!from || !to) return content;
@@ -224,7 +271,7 @@ function linkBlocks(content, fromId, toId) {
 // Adds a link from the section whose heading is on `fromLine` to the one on
 // `toLine`: gives each a block id if it has none, and adds a line to the
 // flow callout, creating the callout if needed. Returns the new content.
-export function addLink(content, fromLine, toLine) {
+export function addLink(content: string, fromLine: number, toLine: number): string {
   if (fromLine === toLine) return content;
   // The lower heading first, so the line of the upper one stays valid.
   const lower = giveBlockId(content, Math.max(fromLine, toLine));
@@ -240,9 +287,9 @@ export function addLink(content, fromLine, toLine) {
 // to next subsection. Used once, when a note without a flow callout is
 // first opened, so it opens as a flow the user can then rewire. Returns the
 // new content and how many links it added.
-export function linkInNoteOrder(content) {
-  const pairs = [];
-  const collect = (children) => {
+export function linkInNoteOrder(content: string): { content: string; added: number } {
+  const pairs: [string, string][] = [];
+  const collect = (children: Section[]) => {
     for (let i = 0; i + 1 < children.length; i++) pairs.push([children[i].id, children[i + 1].id]);
     for (const c of children) collect(c.children);
   };
@@ -262,19 +309,20 @@ export function linkInNoteOrder(content) {
 // "A -> B -> C" losing A -> B keeps B -> C. The block ids stay on their
 // headings; removing the last link leaves an empty callout, which the next
 // link fills again.
-export function removeLink(content, from, to) {
+export function removeLink(content: string, from: string | null, to: string | null): string {
   const read = readLinks(content);
   if (!read.callout) return content;
+  const { callout } = read;
   const lines = [...read.lines];
-  const out = [];
+  const out: string[] = [];
   for (let i = 0; i < lines.length; i++) {
-    const inCallout = i > read.callout.start && i < read.callout.end;
+    const inCallout = i > callout.start && i < callout.end;
     if (!inCallout || !read.links.some((l) => l.line === i && l.from === from && l.to === to)) {
       out.push(lines[i]);
       continue;
     }
     const parts = lines[i].replace(/^>\s?(-\s*)?/, '').split('->').map((p) => p.trim());
-    const idOf = (part) => [...part.matchAll(WIKILINK)][0]?.[1]?.trim().replace(/^#\^/, '');
+    const idOf = (part: string) => [...part.matchAll(WIKILINK)][0]?.[1]?.trim().replace(/^#\^/, '');
     let piece = [parts[0]];
     for (let k = 1; k < parts.length; k++) {
       if (idOf(parts[k - 1]) === from && idOf(parts[k]) === to) {
@@ -290,14 +338,14 @@ export function removeLink(content, from, to) {
 
 // Titles in the callout written as the headings read now, so the note stays
 // readable after headings are renamed.
-export function refreshLinkTitles(content) {
+export function refreshLinkTitles(content: string): string {
   const read = readLinks(content);
   if (!read.callout) return content;
-  const byBlock = new Map(read.sections.filter((s) => s.blockId).map((s) => [s.blockId, s]));
+  const byBlock = blockMap(read);
   const lines = [...read.lines];
   let changed = false;
   for (let i = read.callout.start + 1; i < read.callout.end; i++) {
-    const next = lines[i].replace(WIKILINK, (whole, target, title) => {
+    const next = lines[i].replace(WIKILINK, (whole: string, target: string) => {
       const t = target.trim();
       const s = t.startsWith('#^') ? byBlock.get(t.slice(2)) : null;
       if (!s) return whole;
@@ -314,24 +362,25 @@ export function refreshLinkTitles(content) {
 
 // ---- Moving sections in the flow ------------------------------------------
 
-const isUnder = (section, ancestor) => {
-  for (let s = section; s; s = s.parent) if (s === ancestor) return true;
+const isUnder = (section: Section | undefined, ancestor: Section) => {
+  for (let s: Section | null | undefined = section; s; s = s.parent) if (s === ancestor) return true;
   return false;
 };
 
-const blockSection = (read, blockId) => read.sections.find((s) => s.blockId === blockId) ?? null;
+const blockSection = (read: LinkRead, blockId: string | null) =>
+  (blockId ? read.sections.find((s) => s.blockId === blockId) : undefined) ?? null;
 
 // Gives the section with id `sectionId` a block id. Returns {content, blockId}.
-function blockIdOf(content, sectionId) {
+function blockIdOf(content: string, sectionId: string) {
   const s = parseOutline(content).sections.find((x) => x.id === sectionId);
   return s ? giveBlockId(content, s.line) : { content, blockId: null };
 }
 
 // Sections in reading order, every section before its subsections.
-function inReadingOrder(read) {
+function inReadingOrder(read: LinkRead): string[] {
   const { order } = readingOrder(read);
-  const out = [];
-  const walk = (ids) => {
+  const out: string[] = [];
+  const walk = (ids: string[] | undefined) => {
     for (const id of ids ?? []) {
       out.push(id);
       walk(order.get(id));
@@ -340,6 +389,8 @@ function inReadingOrder(read) {
   walk(order.get(''));
   return out;
 }
+
+const GONE = 'The sections to move are gone from the note.';
 
 // Moves sections, each with its subtree, under the section `parentId`
 // (null for the top level), one after another in reading order, the first
@@ -354,24 +405,24 @@ function inReadingOrder(read) {
 //
 // Ids are section ids of `content`. Returns {content, problem}; with a
 // problem, content is the note unchanged.
-export function moveInFlow(content, sectionIds, parentId, afterId) {
+export function moveInFlow(content: string, sectionIds: string[], parentId: string | null, afterId: string | null): MoveResult {
   const read = readLinks(content);
   const byId = new Map(read.sections.map((s) => [s.id, s]));
-  const chosen = sectionIds.map((id) => byId.get(id)).filter(Boolean);
+  const chosen = sectionIds.map((id) => byId.get(id)).filter((s): s is Section => !!s);
   // A section chosen with one of its parents moves with that parent.
   const moving = chosen.filter((s) => !chosen.some((o) => o !== s && isUnder(s, o)));
-  const parent = parentId === null ? null : byId.get(parentId);
-  if (!moving.length || (parentId !== null && !parent)) return { content, problem: 'The sections to move are gone from the note.' };
+  const parent = parentId === null ? null : byId.get(parentId) ?? null;
+  if (!moving.length || (parentId !== null && !parent)) return { content, problem: GONE };
   if (parent && moving.some((s) => isUnder(parent, s))) return { content, problem: 'A section cannot move into itself.' };
-  const after = afterId === null ? null : byId.get(afterId);
+  const after = afterId === null ? null : byId.get(afterId) ?? null;
   if (afterId !== null && (!after || after.parent !== parent || moving.includes(after))) return { content, problem: 'The drop place is gone from the note.' };
   const rank = new Map(inReadingOrder(read).map((id, i) => [id, i]));
-  moving.sort((a, b) => rank.get(a.id) - rank.get(b.id));
+  moving.sort((a, b) => (rank.get(a.id) ?? 0) - (rank.get(b.id) ?? 0));
 
   // Block ids stay with their headings while headings move and change
   // level, so everything is followed by them from here on.
   let text = content;
-  const idFor = (id) => {
+  const idFor = (id: string) => {
     const r = blockIdOf(text, id);
     text = r.content;
     return r.blockId;
@@ -380,6 +431,7 @@ export function moveInFlow(content, sectionIds, parentId, afterId) {
   const parentBlock = parent ? idFor(parent.id) : null;
   let afterBlock = after ? idFor(after.id) : null;
   for (const blockId of movingIds) {
+    if (!blockId) return { content, problem: GONE };
     const r = moveOne(text, blockId, parentBlock, afterBlock);
     if (r.problem) return { content, problem: r.problem };
     text = r.content;
@@ -389,30 +441,30 @@ export function moveInFlow(content, sectionIds, parentId, afterId) {
 }
 
 // One section, by block id; see moveInFlow.
-function moveOne(content, blockId, parentBlock, afterBlock) {
+function moveOne(content: string, blockId: string, parentBlock: string | null, afterBlock: string | null): MoveResult {
   let text = content;
   let read = readLinks(text);
   let section = blockSection(read, blockId);
-  let parent = parentBlock ? blockSection(read, parentBlock) : null;
-  if (!section || (parentBlock && !parent)) return { content, problem: 'The sections to move are gone from the note.' };
+  let parent = blockSection(read, parentBlock);
+  if (!section || (parentBlock && !parent)) return { content, problem: GONE };
   const problem = moveProblem(text, section.line, parent ? parent.line : null);
   if (problem) return { content, problem };
 
   // Out of its old place.
   const byId = new Map(read.sections.map((s) => [s.id, s]));
-  const old = readingOrder(read).order.get(section.parent ? section.parent.id : '');
+  const old = readingOrder(read).order.get(section.parent ? section.parent.id : '') ?? [];
   const k = old.indexOf(section.id);
-  const prev = k > 0 ? byId.get(old[k - 1]) : null;
-  const next = k + 1 < old.length ? byId.get(old[k + 1]) : null;
+  const prev = k > 0 ? byId.get(old[k - 1]) ?? null : null;
+  const next = k + 1 < old.length ? byId.get(old[k + 1]) ?? null : null;
   // Already in place: same parent, right after the same section.
-  const afterNow = afterBlock ? blockSection(read, afterBlock) : null;
-  if (section.parent === parent && prev === afterNow) return { content, problem: null };
-  const inside = (id) => isUnder(byId.get(id), section);
+  if (section.parent === parent && prev === blockSection(read, afterBlock)) return { content, problem: null };
+  const moved = section;
+  const inside = (id: string) => isUnder(byId.get(id), moved);
   const crossing = sectionLinks(read).filter((l) => inside(l.source) !== inside(l.target));
-  const heldBetween = prev && next && crossing.some((l) =>
+  const heldBetween = !!prev && !!next && crossing.some((l) =>
     (isUnder(byId.get(l.source), prev) && inside(l.target)) || (inside(l.source) && isUnder(byId.get(l.target), next)));
-  for (const l of crossing) text = removeLink(text, byId.get(l.source).blockId, byId.get(l.target).blockId);
-  if (heldBetween) {
+  for (const l of crossing) text = removeLink(text, byId.get(l.source)?.blockId ?? null, byId.get(l.target)?.blockId ?? null);
+  if (heldBetween && prev && next) {
     const p = blockIdOf(text, prev.id);
     const n = blockIdOf(p.content, next.id);
     text = linkBlocks(n.content, p.blockId, n.blockId);
@@ -422,14 +474,16 @@ function moveOne(content, blockId, parentBlock, afterBlock) {
   // or before the one it goes ahead of.
   read = readLinks(text);
   section = blockSection(read, blockId);
-  parent = parentBlock ? blockSection(read, parentBlock) : null;
-  const group = (readingOrder(read).order.get(parent ? parent.id : '') ?? []).filter((id) => id !== section.id);
-  const siblings = (parent ? parent.children : read.outline.roots).filter((c) => c !== section);
-  const after = afterBlock ? blockSection(read, afterBlock) : null;
+  parent = blockSection(read, parentBlock);
+  if (!section) return { content, problem: GONE };
+  const self = section;
+  const group = (readingOrder(read).order.get(parent ? parent.id : '') ?? []).filter((id) => id !== self.id);
+  const siblings = (parent ? parent.children : read.outline.roots).filter((c) => c !== self);
+  const after = blockSection(read, afterBlock);
   const beforeId = after ? group[group.indexOf(after.id) + 1] : group[0];
-  const before = beforeId ? siblings.find((c) => c.id === beforeId) : null;
+  const before = beforeId ? siblings.find((c) => c.id === beforeId) ?? null : null;
   const index = after ? siblings.indexOf(after) + 1 : before ? siblings.indexOf(before) : 0;
-  let beforeBlock = null;
+  let beforeBlock: string | null = null;
   if (before) {
     const r = blockIdOf(text, before.id);
     text = r.content;
@@ -437,7 +491,8 @@ function moveOne(content, blockId, parentBlock, afterBlock) {
   }
   read = readLinks(text);
   section = blockSection(read, blockId);
-  parent = parentBlock ? blockSection(read, parentBlock) : null;
+  parent = blockSection(read, parentBlock);
+  if (!section) return { content, problem: GONE };
   text = moveSection(text, section.line, parent ? parent.line : null, index);
 
   // Linked in between its new neighbours.
@@ -447,9 +502,14 @@ function moveOne(content, blockId, parentBlock, afterBlock) {
   return { content: text, problem: null };
 }
 
+export interface MoveTarget {
+  parentId: string | null;
+  afterId: string | null;
+}
+
 // Where Promote puts a section: right after its parent, among the parent's
-// siblings. {parentId, afterId}, or null for a top-level section.
-export function promoteTarget(read, id) {
+// siblings. Null for a top-level section.
+export function promoteTarget(read: LinkRead, id: string): MoveTarget | null {
   const s = read.sections.find((x) => x.id === id);
   if (!s?.parent) return null;
   return { parentId: s.parent.parent ? s.parent.parent.id : null, afterId: s.parent.id };
@@ -457,11 +517,11 @@ export function promoteTarget(read, id) {
 
 // Where Demote puts a section: last of the subsections of the section just
 // before it in reading order. Null when it is the first.
-export function demoteTarget(read, id) {
+export function demoteTarget(read: LinkRead, id: string): MoveTarget | null {
   const s = read.sections.find((x) => x.id === id);
   if (!s) return null;
   const { order } = readingOrder(read);
-  const group = order.get(s.parent ? s.parent.id : '');
+  const group = order.get(s.parent ? s.parent.id : '') ?? [];
   const k = group.indexOf(s.id);
   if (k <= 0) return null;
   const prev = group[k - 1];

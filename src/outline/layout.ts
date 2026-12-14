@@ -19,35 +19,88 @@
 // Nothing here is stored: the layout is recomputed whenever the note, its
 // links or the view settings change, never from where a box was dragged.
 
-export const DIRECTIONS = ['down', 'up', 'right', 'left'];
-export const ALIGNS = ['start', 'center', 'end'];
+import type { Section } from './outline.ts';
+
+export const DIRECTIONS = ['down', 'up', 'right', 'left'] as const;
+export const ALIGNS = ['start', 'center', 'end'] as const;
+export type Direction = typeof DIRECTIONS[number];
+export type Align = typeof ALIGNS[number];
+
+// Reading order: a parent id ('' for the top level) to its children's ids.
+export type ReadingOrder = Map<string, string[]>;
+
+export interface LayoutOptions {
+  order?: ReadingOrder | null;
+  flow?: Direction;
+  branch?: Direction;
+  align?: Align;
+  boxWidth?: number;
+  boxHeight?: number;
+  collapsed?: Set<string>;
+  visible?: Set<string> | null;
+}
+
+// One box: its section, its column, its place in the canonical frame (u, v)
+// and on the canvas (x, y), and whether its subsections are folded away.
+export interface LayoutItem {
+  id: string;
+  section: Section;
+  parentId: string | null;
+  column: number;
+  u: number;
+  v: number;
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+  collapsed: boolean;
+  hiddenCount: number;
+}
+
+export interface DropPlace {
+  parentId: string | null;
+  index: number;
+  afterId: string | null;
+}
 
 export const DEFAULT_BOX = { width: 200, height: 34 };
 
-const VERTICAL = new Set(['down', 'up']);
-const FORWARD = new Set(['down', 'right']);
+const VERTICAL = new Set<Direction>(['down', 'up']);
+const FORWARD = new Set<Direction>(['down', 'right']);
 
 // Gaps in the canonical frame. The gap between columns is wider when the
 // columns stand side by side, where tree lines need room to bend.
-const gapsFor = (flow) => (VERTICAL.has(flow)
+const gapsFor = (flow: Direction) => (VERTICAL.has(flow)
   ? { column: 60, row: 16, root: 32 }
   : { column: 48, row: 24, root: 40 });
 
-export const isVertical = (direction) => VERTICAL.has(direction);
+export const isVertical = (direction: Direction): boolean => VERTICAL.has(direction);
 
 // A branch direction that fits `flow`: the one asked for when it is at a
 // right angle to the flow, otherwise the default one for that flow.
-export function branchFor(flow, branch) {
+export function branchFor(flow: Direction, branch?: Direction | null): Direction {
   const vertical = VERTICAL.has(flow);
   if (branch && VERTICAL.has(branch) !== vertical) return branch;
   return vertical ? 'right' : 'down';
 }
 
 // Column of a heading level; `baseLevel` is the level of top-level sections.
-export const columnOf = (level, baseLevel) => Math.max(0, level - baseLevel);
+export const columnOf = (level: number, baseLevel: number): number => Math.max(0, level - baseLevel);
 
-function frame(options = {}) {
-  const flow = DIRECTIONS.includes(options.flow) ? options.flow : 'down';
+interface Frame {
+  flow: Direction;
+  branch: Direction;
+  width: number;
+  height: number;
+  vertical: boolean;
+  F: number;
+  B: number;
+  gaps: { column: number; row: number; root: number };
+  stride: number;
+}
+
+function frame(options: LayoutOptions = {}): Frame {
+  const flow = options.flow && DIRECTIONS.includes(options.flow) ? options.flow : 'down';
   const branch = branchFor(flow, options.branch);
   const width = options.boxWidth ?? DEFAULT_BOX.width;
   const height = options.boxHeight ?? DEFAULT_BOX.height;
@@ -60,14 +113,14 @@ function frame(options = {}) {
 }
 
 // Canvas position of the box at canonical (u, v).
-function toCanvas(f, u, v) {
+function toCanvas(f: Frame, u: number, v: number) {
   const along = FORWARD.has(f.flow) ? v : -(v + f.F);
   const across = FORWARD.has(f.branch) ? u : -(u + f.B);
   return f.vertical ? { x: across, y: along } : { x: along, y: across };
 }
 
 // Canonical (u, v) of a canvas point.
-function toCanonical(f, x, y) {
+function toCanonical(f: Frame, x: number, y: number) {
   const along = f.vertical ? y : x;
   const across = f.vertical ? x : y;
   return { u: FORWARD.has(f.branch) ? across : -across, v: FORWARD.has(f.flow) ? along : -along };
@@ -84,26 +137,26 @@ function toCanonical(f, x, y) {
 // - collapsed: ids of sections whose subsections are folded away.
 // - visible: when given, only these ids get a box; a section left out
 //   takes its subtree with it.
-export function layoutOutline(roots, options = {}) {
+export function layoutOutline(roots: Section[], options: LayoutOptions = {}): LayoutItem[] {
   const f = frame(options);
-  const { order = null, collapsed = new Set(), visible = null } = options;
-  const align = ALIGNS.includes(options.align) ? options.align : 'start';
-  const out = [];
+  const { order = null, collapsed = new Set<string>(), visible = null } = options;
+  const align = options.align && ALIGNS.includes(options.align) ? options.align : 'start';
+  const out: LayoutItem[] = [];
   const baseLevel = roots.length ? Math.min(...roots.map((r) => r.level)) : 1;
 
-  const childrenOf = (id, list) => {
+  const childrenOf = (id: string, list: Section[]) => {
     const ids = order?.get(id);
-    const sorted = ids ? ids.map((c) => list.find((s) => s.id === c)).filter(Boolean) : list;
+    const sorted = ids ? ids.map((c) => list.find((s) => s.id === c)).filter((s): s is Section => !!s) : list;
     return visible ? sorted.filter((s) => visible.has(s.id)) : sorted;
   };
-  const countAll = (s) => s.children.reduce((n, c) => n + 1 + countAll(c), 0);
+  const countAll = (s: Section): number => s.children.reduce((n, c) => n + 1 + countAll(c), 0);
 
   // Places `section` from `v0` on; returns {v, end}: its own place and the
   // end of its subtree along the flow.
-  const place = (section, v0) => {
+  const place = (section: Section, v0: number): { v: number; end: number } => {
     const column = columnOf(section.level, baseLevel);
     const folded = collapsed.has(section.id) && section.children.length > 0;
-    const item = {
+    const item: LayoutItem = {
       id: section.id,
       section,
       parentId: section.parent?.id ?? null,
@@ -113,14 +166,16 @@ export function layoutOutline(roots, options = {}) {
       width: f.width,
       height: f.height,
       collapsed: folded,
-      hiddenCount: folded ? countAll(section) : 0
+      hiddenCount: folded ? countAll(section) : 0,
+      x: 0,
+      y: 0
     };
     out.push(item);
     const kids = folded ? [] : childrenOf(section.id, section.children);
     if (!kids.length) return { v: v0, end: v0 + f.F };
     let cv = v0;
-    let first = null;
-    let last = null;
+    let first: number | null = null;
+    let last = v0;
     let end = v0;
     for (const kid of kids) {
       const r = place(kid, cv);
@@ -129,9 +184,10 @@ export function layoutOutline(roots, options = {}) {
       end = r.end;
       cv = r.end + f.gaps.row;
     }
-    if (align === 'center') item.v = (first + last) / 2;
+    const start = first ?? v0;
+    if (align === 'center') item.v = (start + last) / 2;
     else if (align === 'end') item.v = last;
-    else item.v = first;
+    else item.v = start;
     return { v: item.v, end: Math.max(end, item.v + f.F) };
   };
 
@@ -152,11 +208,11 @@ export function layoutOutline(roots, options = {}) {
 // a drop at its column or before goes next to it, before or after by which
 // half of the subtree it falls in. `options.order` is the reading order,
 // used for the children of folded sections, which have no boxes.
-export function dropTarget(items, dragged, x, y, options = {}) {
+export function dropTarget(items: LayoutItem[], dragged: string | string[], x: number, y: number, options: LayoutOptions = {}): DropPlace {
   const f = frame(options);
   const draggedIds = new Set(Array.isArray(dragged) ? dragged : [dragged]);
-  const insideDragged = (item) => {
-    for (let s = item.section; s; s = s.parent) if (draggedIds.has(s.id)) return true;
+  const insideDragged = (item: LayoutItem) => {
+    for (let s: Section | null = item.section; s; s = s.parent) if (draggedIds.has(s.id)) return true;
     return false;
   };
   const rest = items.filter((i) => !insideDragged(i));
@@ -170,34 +226,34 @@ export function dropTarget(items, dragged, x, y, options = {}) {
   const span = new Map(rest.map((i) => [i.id, { start: i.v, end: i.v + f.F }]));
   for (let k = rest.length - 1; k >= 0; k--) {
     const item = rest[k];
-    const up = item.parentId && span.get(item.parentId);
-    if (!up) continue;
+    const up = item.parentId ? span.get(item.parentId) : undefined;
     const s = span.get(item.id);
+    if (!up || !s) continue;
     up.start = Math.min(up.start, s.start);
     up.end = Math.max(up.end, s.end);
   }
-  const kidsOf = (id) => rest.filter((i) => i.parentId === id);
+  const kidsOf = (id: string | null) => rest.filter((i) => i.parentId === id);
   // All children of a section, shown or not, in reading order.
-  const childIds = (item) => (options.order?.get(item.id) ?? item.section.children.map((c) => c.id)).filter((id) => !draggedIds.has(id));
-  const atEnd = (item) => {
+  const childIds = (item: LayoutItem) => (options.order?.get(item.id) ?? item.section.children.map((c) => c.id)).filter((id) => !draggedIds.has(id));
+  const atEnd = (item: LayoutItem): DropPlace => {
     const ids = childIds(item);
     return { parentId: item.id, index: ids.length, afterId: ids.length ? ids[ids.length - 1] : null };
   };
-  const between = (parentId, kids, index) => ({ parentId, index, afterId: index > 0 ? kids[index - 1].id : null });
+  const between = (parentId: string | null, kids: LayoutItem[], index: number): DropPlace => ({ parentId, index, afterId: index > 0 ? kids[index - 1].id : null });
 
-  const descend = (parent) => {
+  const descend = (parent: LayoutItem | null): DropPlace => {
     const kids = kidsOf(parent?.id ?? null);
     if (!kids.length) return parent ? atEnd(parent) : { parentId: null, index: 0, afterId: null };
     for (let i = 0; i < kids.length; i++) {
       const kid = kids[i];
-      const s = span.get(kid.id);
+      const s = span.get(kid.id) ?? { start: kid.v, end: kid.v + f.F };
       if (vc < s.start - tolerance || vc > s.end + tolerance) continue;
       if (column > kid.column) return kid.collapsed ? atEnd(kid) : descend(kid);
       return between(parent?.id ?? null, kids, vc < (s.start + s.end) / 2 ? i : i + 1);
     }
     // In a gap between subtrees: next to them, or at the end of the one
     // just before when the drop is past its column.
-    const index = kids.filter((k) => span.get(k.id).end < vc).length;
+    const index = kids.filter((k) => (span.get(k.id)?.end ?? k.v + f.F) < vc).length;
     const before = kids[index - 1];
     if (before && column > before.column) return atEnd(before);
     return between(parent?.id ?? null, kids, index);

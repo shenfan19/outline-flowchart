@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   parseOutline, moveSection, moveProblem
-} from '../src/outline/outline.js';
+} from '../src/outline/outline.ts';
 
 const NOTE = `---
 tags: x
@@ -93,7 +93,7 @@ test('text before the first heading and the frontmatter stay put', () => {
   assert.equal(shape(out), '## Reunion | ## Rain [### Street, ### Window] | ## Letter');
 });
 
-import { layoutOutline, dropTarget, branchFor, DEFAULT_BOX } from '../src/outline/layout.js';
+import { layoutOutline, dropTarget, branchFor, DEFAULT_BOX } from '../src/outline/layout.ts';
 
 const BOX_WIDTH = DEFAULT_BOX.width;
 const BOX_HEIGHT = DEFAULT_BOX.height;
@@ -200,7 +200,7 @@ test('drop target works the same in a turned layout', () => {
   assert.deepEqual(dropTarget(items, 'Reunion', wx, ry, options), { parentId: null, index: 1, afterId: 'Rain' });
 });
 
-import { renameHeading, insertSection } from '../src/outline/outline.js';
+import { renameHeading, insertSection } from '../src/outline/outline.ts';
 
 test('rename keeps the level and a block id at the end of the line', () => {
   const out = renameHeading('## Rain ^of-k3x9\n\nIt rained.\n', 0, 'Storm');

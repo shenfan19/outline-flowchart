@@ -43,7 +43,7 @@
 <script setup>
 import { h } from 'vue';
 import RailCard from './RailCard.vue';
-import { DEFAULT_STYLE, LIMITS, BRANCH_SHAPES } from '../view/settings.js';
+import { DEFAULT_STYLE, LIMITS, BRANCH_SHAPES } from '../view/settings.ts';
 
 const props = defineProps({
   settings: { type: Object, required: true }

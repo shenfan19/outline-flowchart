@@ -1,8 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { parseOutline } from '../src/outline/outline.js';
-import { ownLines, plainText, wordCount, tagsOf, sectionTexts } from '../src/outline/sectionText.js';
-import { applyFilter, emptyFilter, isActive } from '../src/outline/filter.js';
+import { parseOutline } from '../src/outline/outline.ts';
+import { ownLines, plainText, wordCount, tagsOf, sectionTexts } from '../src/outline/sectionText.ts';
+import { applyFilter, emptyFilter, isActive } from '../src/outline/filter.ts';
 
 const NOTE = `## Rain #mood
 ^of-k3x9

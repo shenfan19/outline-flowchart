@@ -11,9 +11,13 @@ export interface PromptOptions {
 // A one-line text prompt: Enter or the button submits, Escape cancels.
 class TextPromptModal extends Modal {
   private result: string | null = null;
+  private options: PromptOptions;
+  private done: (r: string | null) => void;
 
-  constructor(app: App, private options: PromptOptions, private done: (r: string | null) => void) {
+  constructor(app: App, options: PromptOptions, done: (r: string | null) => void) {
     super(app);
+    this.options = options;
+    this.done = done;
   }
 
   onOpen(): void {
