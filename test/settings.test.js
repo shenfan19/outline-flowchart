@@ -19,3 +19,9 @@ test('values of the wrong kind or out of range fall back to defaults', () => {
   assert.equal(style.fontSize, DEFAULT_STYLE.fontSize);
   assert.equal(loadView({ flow: 'left', branch: 'right' }).branch, 'down');
 });
+
+test('branch shapes folded together in 0.6.5 load as the one they joined', () => {
+  assert.equal(loadStyle({ branchShape: 'simplebezier' }).branchShape, 'default');
+  assert.equal(loadStyle({ branchShape: 'step' }).branchShape, 'smoothstep');
+  assert.equal(loadStyle({}, { treeEdge: 'simplebezier' }).branchShape, 'default');
+});

@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.6.5
+
+### Changed
+
+- Three branch shapes instead of five: curve, step and straight. A saved simple curve becomes the curve, and a saved square step the step.
+
 ## 0.6.4
 
 ### Changed

@@ -7,12 +7,13 @@ import type { Direction, Align } from '../outline/layout.ts';
 
 // Shapes a branch line can take. Links are always straight.
 export const BRANCH_SHAPES = [
-  { value: 'default', label: 'Bezier' },
-  { value: 'simplebezier', label: 'Simple curve' },
-  { value: 'smoothstep', label: 'Rounded step' },
-  { value: 'step', label: 'Step' },
+  { value: 'default', label: 'Curve' },
+  { value: 'smoothstep', label: 'Step' },
   { value: 'straight', label: 'Straight' }
 ];
+
+// Shapes that 0.6.5 folded into the one closest to them.
+const MERGED_SHAPES: Record<string, string> = { simplebezier: 'default', step: 'smoothstep' };
 
 export interface ViewSettings {
   flow: Direction;
@@ -114,13 +115,19 @@ export function loadView(saved?: Saved): ViewSettings {
 }
 
 // Settings saved by 0.3.0 had one line width for both kinds of line, the
-// branch shape in the view, and named branches tree lines.
-const fromOlder = (style: Saved, view: Saved): Saved => ({
-  ...(style?.lineWidth !== undefined && { branchWidth: style.lineWidth, linkWidth: style.lineWidth }),
-  ...(style?.treeColor !== undefined && { branchColor: style.treeColor }),
-  ...(view?.treeEdge !== undefined && { branchShape: view.treeEdge }),
-  ...style
-});
+// branch shape in the view, and named branches tree lines; those saved
+// before 0.6.5 can name a shape since folded into another.
+const fromOlder = (style: Saved, view: Saved): Saved => {
+  const out: Record<string, unknown> = {
+    ...(style?.lineWidth !== undefined && { branchWidth: style.lineWidth, linkWidth: style.lineWidth }),
+    ...(style?.treeColor !== undefined && { branchColor: style.treeColor }),
+    ...(view?.treeEdge !== undefined && { branchShape: view.treeEdge }),
+    ...style
+  };
+  const shape = out.branchShape;
+  if (typeof shape === 'string' && shape in MERGED_SHAPES) out.branchShape = MERGED_SHAPES[shape];
+  return out;
+};
 
 export const loadStyle = (saved?: Saved, savedView?: Saved): StyleSettings => pick(DEFAULT_STYLE, fromOlder(saved, savedView), (key, value) => {
   if (key === 'branchShape') return BRANCH_SHAPES.some((t) => t.value === value);

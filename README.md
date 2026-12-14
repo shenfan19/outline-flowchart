@@ -21,7 +21,7 @@ The controls sit in one dock that folds into a gear button and can be dragged an
 
 - **View**: flow direction and branch direction, which is always at a right angle to the flow; where a section sits beside its subsections, level with the first, centered or level with the last; folding to a number of levels; preview lines of each section's own text; reading-order numbers, word counts, level colors and note-order arrows.
 - **Filter**: keywords, comma-separated, matched in every heading and also in the body text when **Body text too** is ticked; tags found in the note, any of the ticked ones. Matches are highlighted and the rest dimmed, or with **Hide the rest** only the matches and the sections above them are shown. A link to a hidden section is drawn to the box it is folded or filtered into.
-- **Style**: for boxes, font, title and text size, width, and the colors of text, background and border; for branches, shape (Bezier, simple curve, rounded step, step or straight), width and color; for links, width, arrow size and color. An empty font or color follows the Obsidian theme.
+- **Style**: for boxes, font, title and text size, width, and the colors of text, background and border; for branches, shape (curve, step or straight), width and color; for links, width, arrow size and color. An empty font or color follows the Obsidian theme.
 
 Word counts count each Chinese, Japanese or Korean character as one word.
 
