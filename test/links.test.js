@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  readLinks, sectionLinks, readingOrder, addLink, removeLink, refreshLinkTitles, reorderByFlow, exportText, linkInNoteOrder
+  readLinks, sectionLinks, readingOrder, addLink, removeLink, refreshLinkTitles, reorderByFlow, linkInNoteOrder
 } from '../src/outline/links.js';
 
 const NOTE = `# Novel
@@ -87,7 +87,7 @@ test('link titles follow renamed headings', () => {
   assert.match(refreshLinkTitles(out), /\|The Letter\]\]/);
 });
 
-test('reorder puts the note in reading order, export drops the flow markup', () => {
+test('reorder puts the note in reading order', () => {
   let out = addLink(NOTE, line(NOTE, 'Reunion'), line(NOTE, 'Rain'));
   out = addLink(out, line(out, 'Window'), line(out, 'Street'));
   const reordered = reorderByFlow(out);
@@ -95,9 +95,6 @@ test('reorder puts the note in reading order, export drops the flow markup', () 
   assert.deepEqual(heads, ['# Novel', '## Letter', '## Reunion', '## Rain', '### Window', '### Street']);
   assert.ok(reordered.includes('## Rain\n^'), 'ids travel with their headings');
   assert.equal(reorderByFlow(reordered), reordered, 'reordering twice changes nothing');
-  const exported = exportText(out);
-  assert.ok(!exported.includes('[!flow]') && !exported.includes('^of-'));
-  assert.ok(exported.startsWith('# Novel\n\nIntro.\n\n## Letter\n\nA letter.\n\n## Reunion\n\nThey met.'));
 });
 
 test('without links, reorder changes nothing', () => {
@@ -112,6 +109,7 @@ test('linking in note order chains siblings at every level and changes no order'
   assert.equal(read.sections.filter((s) => s.blockId).length, 5);
   assert.deepEqual(order(out), ['Rain', 'Letter', 'Reunion']);
   assert.deepEqual(order(out, 'Rain'), ['Street', 'Window']);
-  const words = (t) => t.split('\n').filter((l) => l.trim());
-  assert.deepEqual(words(exportText(out)), words(exportText(NOTE)), 'the manuscript is the same, bar a blank line the id needed');
+  // The text of the note, without the flow callout and the block ids.
+  const words = (t) => t.split('\n').filter((l) => l.trim() && !l.startsWith('>') && !l.startsWith('^of-'));
+  assert.deepEqual(words(out), words(NOTE), 'the text is the same, bar the callout, the ids and a blank line the id needed');
 });

@@ -4,7 +4,7 @@ Design the structure of a long piece with links, then write it in blocks. Outlin
 
 ## Using it
 
-Open any note with **Outline Flowchart: Open current note as outline flowchart**, the blocks icon in the ribbon, or **Open as outline flowchart** in a note's context menu. The first time a note without a flow callout is opened, its sections are linked in the order of the note, so it opens as a flow; Undo removes those links. A note that already has a callout is never changed by opening it.
+A note and its flowchart are two views of one note, switched in the same tab the way reading and editing views are: the flowchart button in the header of a note switches the tab to the flowchart, and the note button in the header of the flowchart switches it back. **Switch between markdown and outline flowchart** in the command palette and the flowchart icon in the ribbon do the same, and **Open as outline flowchart** in a note's context menu opens it as a flowchart. **Create new outline flowchart**, or **New outline flowchart** in a folder's context menu, asks for a name and makes a note with that name as its only heading, opened as a flowchart. The first time a note without a flow callout is opened, its sections are linked in the order of the note, so it opens as a flow; Undo removes those links. A note that already has a callout is never changed by opening it.
 
 - **Layout**: one box per heading, never one inside another. Two kinds of line join the boxes: **branches**, plain lines from a section to its subsections, show the structure; **links**, straight arrows, set the reading order. Structure branches off at a right angle to the reading flow: each heading level has its own column, so headings of the same level line up, and a section's subsections sit one column further on. Reading runs along the flow: a section's subsections follow one another, and the next section starts past the whole subtree. By default the flow runs down and subsections branch off to the right.
 - **Note order**: sections that no link orders yet, such as headings written later, are joined by dashed arrows in the order of the note. Right-click one to make it a real link.
@@ -14,7 +14,7 @@ Open any note with **Outline Flowchart: Open current note as outline flowchart**
 - **Fold**: the − button on a box with subsections folds them away, and +N unfolds them. **Levels** in View folds the whole note to a number of levels. Folded sections are remembered per note.
 - **Right-click a box** to open, rename, add a subsection or a section after it, fold, promote or demote it.
 - **Open**: double-click a box to open the note in a side pane at that heading.
-- **Reorder** puts the sections of the note in reading order. **Export** writes the note in reading order to `<note>_export.md`, without the flow markup.
+- **Reorder** puts the sections of the note in reading order.
 - **Undo** and **Redo** step through your changes, unless the note was edited since.
 
 The controls sit in one dock that folds into a gear button and can be dragged anywhere on the canvas:

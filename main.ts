@@ -1,40 +1,70 @@
-import { ItemView, Plugin, TFile, ViewStateResult, WorkspaceLeaf } from 'obsidian';
+import { ItemView, MarkdownView, Plugin, TFile, TFolder, ViewStateResult, WorkspaceLeaf, normalizePath } from 'obsidian';
 import { createApp, App as VueApp } from 'vue';
 import OutlineApp from './src/OutlineApp.vue';
 import { setPlugin } from './src/pluginContext';
+import { promptText } from './src/ui/prompt';
 import './src/styles.css';
 
 const VIEW_TYPE_OUTLINE_FLOWCHART = 'outline-flowchart-view';
+const FLOW_ICON = 'network';
+const MARKDOWN_ICON = 'file-text';
+const SWITCH_TO_FLOW = 'Switch to outline flowchart';
+const SWITCH_TO_MARKDOWN = 'Switch to markdown';
+const NEW_NOTE = 'New outline flowchart';
+const NEW_NOTE_NAME = 'Untitled flowchart';
+// Marks the switch button this plugin puts in the header of a markdown tab.
+const ACTION_CLASS = 'bf-switch-action';
 
 export default class OutlineFlowchartPlugin extends Plugin {
 	async onload() {
 		setPlugin(this);
 
-		this.registerView(VIEW_TYPE_OUTLINE_FLOWCHART, (leaf) => new OutlineFlowchartView(leaf));
+		this.registerView(VIEW_TYPE_OUTLINE_FLOWCHART, (leaf) => new OutlineFlowchartView(leaf, this));
 
-		this.addRibbonIcon('network', 'Open note as outline flowchart', () => {
-			const file = this.app.workspace.getActiveFile();
-			if (file?.extension === 'md') void this.openFlow(file);
+		this.addRibbonIcon(FLOW_ICON, 'Switch between markdown and outline flowchart', () => {
+			const leaf = this.app.workspace.getMostRecentLeaf();
+			if (leaf) void this.switchView(leaf);
 		});
 
 		this.addCommand({
-			id: 'open-view',
-			name: 'Open current note as outline flowchart',
+			id: 'switch-view',
+			name: 'Switch between markdown and outline flowchart',
 			checkCallback: (checking) => {
-				const file = this.app.workspace.getActiveFile();
-				if (file?.extension !== 'md') return false;
-				if (!checking) void this.openFlow(file);
+				const leaf = this.app.workspace.getMostRecentLeaf();
+				if (!leaf || !switchable(leaf)) return false;
+				if (!checking) void this.switchView(leaf);
 				return true;
 			}
 		});
 
+		this.addCommand({
+			id: 'new-note',
+			name: 'Create new outline flowchart',
+			callback: () => {
+				const active = this.app.workspace.getActiveFile();
+				void this.createNote(this.app.fileManager.getNewFileParent(active?.path ?? ''));
+			}
+		});
+
 		this.registerEvent(this.app.workspace.on('file-menu', (menu, file) => {
+			if (file instanceof TFolder) {
+				menu.addItem((item) => item
+					.setTitle(NEW_NOTE)
+					.setIcon(FLOW_ICON)
+					.onClick(() => this.createNote(file)));
+				return;
+			}
 			if (!(file instanceof TFile) || file.extension !== 'md') return;
 			menu.addItem((item) => item
 				.setTitle('Open as outline flowchart')
-				.setIcon('network')
+				.setIcon(FLOW_ICON)
 				.onClick(() => this.openFlow(file)));
 		}));
+
+		// Every markdown tab gets a button in its header that switches the tab
+		// to the flowchart, the way the reading view button switches modes.
+		this.registerEvent(this.app.workspace.on('layout-change', () => this.addSwitchActions()));
+		this.app.workspace.onLayoutReady(() => this.addSwitchActions());
 
 		// A view follows its note when the note is renamed or moved.
 		this.registerEvent(this.app.vault.on('rename', (file, oldPath) => {
@@ -47,25 +77,81 @@ export default class OutlineFlowchartPlugin extends Plugin {
 
 	// Stops the canvas in every open view before this copy of the plugin
 	// goes away, so no view keeps running code from a copy that was
-	// disabled or replaced. The tabs stay open.
+	// disabled or replaced. The tabs stay open; the header buttons go.
 	onunload() {
 		for (const leaf of this.app.workspace.getLeavesOfType(VIEW_TYPE_OUTLINE_FLOWCHART)) {
 			if (leaf.view instanceof OutlineFlowchartView) leaf.view.unmountApp();
 		}
+		for (const leaf of this.app.workspace.getLeavesOfType('markdown')) {
+			leaf.view.containerEl.querySelectorAll(`.${ACTION_CLASS}`).forEach((el) => el.remove());
+		}
 	}
 
-	// Opens `file` in an outline flowchart tab, reusing one that already shows it.
+	private addSwitchActions() {
+		for (const leaf of this.app.workspace.getLeavesOfType('markdown')) {
+			const view = leaf.view;
+			if (!(view instanceof MarkdownView) || view.containerEl.querySelector(`.${ACTION_CLASS}`)) continue;
+			view.addAction(FLOW_ICON, SWITCH_TO_FLOW, () => void this.switchView(leaf)).addClass(ACTION_CLASS);
+		}
+	}
+
+	// Shows the note of `leaf` the other way in the same tab: a markdown
+	// tab becomes a flowchart and a flowchart tab becomes markdown.
+	async switchView(leaf: WorkspaceLeaf) {
+		const view = leaf.view;
+		if (view instanceof OutlineFlowchartView && view.filePath) {
+			await leaf.setViewState({ type: 'markdown', active: true, state: { file: view.filePath, mode: 'source' } });
+		} else if (view instanceof MarkdownView && view.file?.extension === 'md') {
+			await leaf.setViewState({ type: VIEW_TYPE_OUTLINE_FLOWCHART, active: true, state: { file: view.file.path } });
+		}
+	}
+
+	// Opens `file` as a flowchart the way a click in the file list opens a
+	// note: in the current tab, or in the tab that already shows it that way.
 	// A note opened for the first time gets its sections linked in note
 	// order, see linkNewNote in OutlineApp.vue.
 	async openFlow(file: TFile) {
 		const { workspace } = this.app;
 		const existing = workspace.getLeavesOfType(VIEW_TYPE_OUTLINE_FLOWCHART)
 			.find((leaf) => leaf.view instanceof OutlineFlowchartView && leaf.view.filePath === file.path);
-		const leaf = existing ?? workspace.getLeaf('tab');
+		const leaf = existing ?? workspace.getLeaf(false);
 		if (!existing) await leaf.setViewState({ type: VIEW_TYPE_OUTLINE_FLOWCHART, active: true, state: { file: file.path } });
 		await workspace.revealLeaf(leaf);
 	}
+
+	// Asks for a name, writes a note in `folder` whose only line is a heading
+	// with that name, and opens it as a flowchart.
+	async createNote(folder: TFolder) {
+		const prefix = folder.isRoot() ? '' : `${folder.path}/`;
+		const pathOf = (name: string) => normalizePath(`${prefix}${name}.md`);
+		const name = await promptText(this.app, {
+			title: NEW_NOTE,
+			value: freeName(NEW_NOTE_NAME, (n) => !!this.app.vault.getAbstractFileByPath(pathOf(n))),
+			submitText: 'Create',
+			validate: (text) => {
+				if (!text) return 'Enter a name.';
+				if (/[\\/:*?"<>|#^[\]]/.test(text)) return 'A name cannot contain \\ / : * ? " < > | # ^ [ ].';
+				if (this.app.vault.getAbstractFileByPath(pathOf(text))) return 'A note with this name is already in this folder.';
+				return null;
+			}
+		});
+		if (name === null) return;
+		const file = await this.app.vault.create(pathOf(name), `# ${name}\n`);
+		await this.openFlow(file);
+	}
 }
+
+const switchable = (leaf: WorkspaceLeaf) =>
+	(leaf.view instanceof OutlineFlowchartView && !!leaf.view.filePath)
+	|| (leaf.view instanceof MarkdownView && leaf.view.file?.extension === 'md');
+
+// `base`, or `base 1`, `base 2`, ... whichever is not taken yet.
+const freeName = (base: string, taken: (name: string) => boolean) => {
+	if (!taken(base)) return base;
+	let n = 1;
+	while (taken(`${base} ${n}`)) n++;
+	return `${base} ${n}`;
+};
 
 interface FlowViewState extends Record<string, unknown> {
 	file?: string;
@@ -75,8 +161,9 @@ class OutlineFlowchartView extends ItemView {
 	filePath: string | null = null;
 	private vueApp: VueApp | null = null;
 
-	constructor(leaf: WorkspaceLeaf) {
+	constructor(leaf: WorkspaceLeaf, private plugin: OutlineFlowchartPlugin) {
 		super(leaf);
+		this.addAction(MARKDOWN_ICON, SWITCH_TO_MARKDOWN, () => void this.plugin.switchView(this.leaf));
 	}
 
 	getViewType() {
@@ -88,7 +175,7 @@ class OutlineFlowchartView extends ItemView {
 	}
 
 	getIcon() {
-		return 'network';
+		return FLOW_ICON;
 	}
 
 	getState(): Record<string, unknown> {
@@ -121,7 +208,7 @@ class OutlineFlowchartView extends ItemView {
 		container.empty();
 		container.addClass('bf-view');
 		if (!this.filePath) {
-			container.createDiv({ cls: 'bf-view__empty', text: 'Open a note with "Open current note as outline flowchart".' });
+			container.createDiv({ cls: 'bf-view__empty', text: 'Switch a note to this view with the flowchart button in its header, or make one with "Create new outline flowchart".' });
 			return;
 		}
 		this.vueApp = createApp(OutlineApp, { filePath: this.filePath });

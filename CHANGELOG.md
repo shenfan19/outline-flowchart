@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.5.0
+
+### Added
+
+- **Create new outline flowchart**, a command, and **New outline flowchart** in a folder's context menu: name a note and it is made with that name as its only heading, opened as a flowchart.
+
+### Changed
+
+- A note and its flowchart switch in the same tab, the way reading and editing views do: a flowchart button in the header of every note, a note button in the header of the flowchart. The ribbon icon and the command **Switch between markdown and outline flowchart** switch the current tab, and **Open as outline flowchart** opens the note in the current tab instead of a new one.
+- SYNTAX.md describes the tree layout, the dock and the two kinds of line.
+
+### Removed
+
+- **Export**.
+
 ## 0.4.0
 
 ### Changed

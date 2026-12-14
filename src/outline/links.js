@@ -324,24 +324,3 @@ const trimBlock = (block) => {
   while (b.length && b[b.length - 1].trim() === '') b.pop();
   return b;
 };
-
-// The manuscript: the note in reading order without the flow callout and
-// without the block ids this plugin added (^of-...).
-export function exportText(content) {
-  const ordered = reorderByFlow(content);
-  const read = readLinks(ordered);
-  const drop = new Set();
-  if (read.callout) for (let i = read.callout.start; i < read.callout.end; i++) drop.add(i);
-  for (const s of read.sections) {
-    if (s.idLine !== null && s.blockId?.startsWith(ID_PREFIX)) drop.add(s.idLine);
-  }
-  const kept = read.lines.filter((_, i) => !drop.has(i));
-  // Collapse the blank lines the removals left behind.
-  const out = [];
-  for (const l of kept) {
-    if (l.trim() === '' && out.length && out[out.length - 1].trim() === '') continue;
-    out.push(l);
-  }
-  while (out.length && out[0].trim() === '') out.shift();
-  return out.join('\n');
-}

@@ -5,9 +5,6 @@
         <div class="bf-stats">{{ sectionCount }} headings · {{ links.length }} links · {{ totalWords }} words</div>
         <div class="bf-buttons">
           <button class="mod-cta" title="Fit everything in the view" @click="overview">Overview</button>
-          <button title="Write the note in reading order to a new note, without the flow markup" @click="exportNote">Export</button>
-        </div>
-        <div class="bf-buttons">
           <button :disabled="!undoStack.length" title="Undo the last change to the note" @click="undo">Undo</button>
           <button :disabled="!redoStack.length" title="Redo the change just undone" @click="redo">Redo</button>
           <button title="Put the sections of the note in reading order" @click="reorderNote">Reorder</button>
@@ -70,7 +67,7 @@ import {
   parseOutline, moveSection, moveProblem, promoteTarget, demoteTarget, renameHeading, insertSection, headingProblem
 } from './outline/outline.js';
 import {
-  readLinks, sectionLinks, readingOrder, addLink, removeLink, refreshLinkTitles, reorderByFlow, exportText,
+  readLinks, sectionLinks, readingOrder, addLink, removeLink, refreshLinkTitles, reorderByFlow,
   linkInNoteOrder
 } from './outline/links.js';
 import { layoutOutline, dropTarget, HANDLES } from './outline/layout.js';
@@ -642,21 +639,6 @@ const reorderNote = async () => {
   const before = content.value;
   await edit((text) => reorderByFlow(text));
   if (content.value === before) new Notice('The note is already in reading order.');
-};
-
-// Writes the note in reading order, without the flow callout and the block
-// ids, to "<note>_export.md" beside it, and opens it.
-const exportNote = async () => {
-  const f = file();
-  if (!f) return;
-  const text = exportText(await app.vault.read(f));
-  const folder = f.parent && f.parent.path !== '/' ? `${f.parent.path}/` : '';
-  const path = `${folder}${f.basename}_export.md`;
-  const existing = app.vault.getAbstractFileByPath(path);
-  if (existing instanceof TFile) await app.vault.modify(existing, text);
-  else await app.vault.create(path, text);
-  new Notice(`Exported to ${path}`);
-  await pane.open(path, () => ({ line: 0, ch: 0 }));
 };
 
 // Undo puts the note back as it was before the last change, and redo puts
