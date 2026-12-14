@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.6.6
+
+### Changed
+
+- The README links to the plugin's page in the Obsidian community directory, and shows a quick-start video, screenshots and a sample note to try.
+
 ## 0.6.5
 
 ### Changed

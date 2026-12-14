@@ -1,0 +1,72 @@
+1
+00:00:00,000 --> 00:00:02,050
+With Outline Flowchart for Obsidian,
+
+2
+00:00:02,050 --> 00:00:05,700
+you can rearrange a story by dragging its scenes.
+
+3
+00:00:05,700 --> 00:00:09,350
+Start with a Markdown note. Use headings for chapters,
+
+4
+00:00:09,350 --> 00:00:11,000
+and subheadings for scenes.
+
+5
+00:00:11,000 --> 00:00:15,250
+Click the flowchart button at the top of the note. The first time,
+
+6
+00:00:15,250 --> 00:00:17,550
+the plugin adds links and block IDs.
+
+7
+00:00:17,550 --> 00:00:20,000
+Gray branches group scenes under chapters.
+
+8
+00:00:20,000 --> 00:00:23,650
+Follow the purple arrows to see what happens next.
+
+9
+00:00:23,650 --> 00:00:27,750
+What if Mara hears the radio before she finds the empty house?
+
+10
+00:00:27,750 --> 00:00:30,150
+Drag The Radio above The Empty House.
+
+11
+00:00:30,150 --> 00:00:32,350
+The scene moves with its text.
+
+12
+00:00:32,350 --> 00:00:35,300
+Click Undo to try the original sequence again.
+
+13
+00:00:35,300 --> 00:00:37,800
+Click the minus sign to fold a chapter.
+
+14
+00:00:37,800 --> 00:00:40,300
+Click the count to bring its scenes back.
+
+15
+00:00:40,300 --> 00:00:41,950
+Open Filter and type light.
+
+16
+00:00:41,950 --> 00:00:45,600
+Now you can see where First Light fits in the story.
+
+17
+00:00:45,600 --> 00:00:47,700
+Double-click a scene to open it
+
+18
+00:00:47,700 --> 00:00:49,750
+beside the chart and keep writing.
+

@@ -1,6 +1,25 @@
 # Outline Flowchart
 
+[![Obsidian plugin](https://img.shields.io/badge/Obsidian-plugin-7C3AED?logo=obsidian&logoColor=white)](https://community.obsidian.md/plugins/outline-flowchart)
+[![Downloads](https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2Fcommunity.obsidian.md%2Fapi%2Fv1%2Fplugins%2Foutline-flowchart&query=%24.downloads&label=downloads&logo=obsidian&logoColor=white&color=7C3AED)](https://community.obsidian.md/plugins/outline-flowchart)
+[![Latest release](https://img.shields.io/github/v/release/shenfan19/outline-flowchart?sort=semver)](https://github.com/shenfan19/outline-flowchart/releases/latest)
+[![License](https://img.shields.io/github/license/shenfan19/outline-flowchart)](https://github.com/shenfan19/outline-flowchart/blob/main/LICENSE)
+
 Design the structure of a long piece with links, then write it in blocks. Outline Flowchart for Obsidian draws a note's headings as a tree of boxes, and you link the boxes to say what comes before what. Links, not positions, decide the reading order: any box can link to many others, so a report or a novel can be laid out as a web of sections first and put in order afterwards. The note stays plain Markdown.
+
+**Install:** search **Outline Flowchart** under **Settings → Community plugins → Browse**, or [add it to Obsidian from the community page](https://community.obsidian.md/plugins/outline-flowchart).
+
+**[Watch the quick start](docs/showcase/quick-start.mp4)** (50 seconds, [captions](docs/showcase/quick-start.srt)), or follow it step by step with [the sample note](docs/showcase/README.md).
+
+![Three chapters of a short story as boxes down the left, each with its two scenes in a column to the right, and the control dock beside them](docs/showcase/overview.png)
+
+**Drag a scene to change what happens first; its text moves with its heading.**
+
+![Dragging the scene The Radio above The Empty House under the same chapter](docs/showcase/move-scene.gif)
+
+**Filter by keyword to find a scene again.**
+
+![The keyword light highlights the scene First Light while the other scenes fade](docs/showcase/filter.png)
 
 ## Using it
 
