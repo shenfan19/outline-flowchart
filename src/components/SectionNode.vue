@@ -1,11 +1,10 @@
 <template>
-  <!-- One heading. A heading with subheadings is a frame whose title bar sits
-       at the top, with its children placed inside it by the layout; one
-       without is a single row. Only the title is shown, never the text. -->
+  <!-- One heading, as a single row; its subheadings are boxes of their own
+       to its right, never inside it. Only the title is shown, never the
+       text. -->
   <div
     class="bf-sec"
-    :class="data.frame ? 'bf-sec--frame' : 'bf-sec--row'"
-    :style="{ '--bf-hue': HUES[data.depth % HUES.length] }"
+    :style="{ '--bf-hue': HUES[data.column % HUES.length] }"
     :title="`${'#'.repeat(data.level)} ${data.text}`"
   >
     <!-- A source and a target handle on each side, stacked, as in Tasks
@@ -37,8 +36,8 @@ defineProps({
   }
 });
 
-// One hue per nesting depth, so a frame and its children are told apart
-// at a glance.
+// One hue per column, that is per heading level, so the levels are told
+// apart at a glance.
 const HUES = [215, 150, 35, 280, 0, 95];
 </script>
 
@@ -52,27 +51,12 @@ const HUES = [215, 150, 35, 280, 0, 95];
   font-size: 12px;
   color: var(--text-normal, #222);
   cursor: grab;
-}
-
-.bf-sec--row {
   display: flex;
   align-items: center;
   padding: 0 10px;
   background: var(--background-primary, #fff);
   border: 1px solid var(--background-modifier-border, #d0d4da);
   border-left: 4px solid hsl(var(--bf-hue) 60% 55%);
-}
-
-.bf-sec--frame {
-  background: hsl(var(--bf-hue) 60% 55% / 0.07);
-  border: 1px solid hsl(var(--bf-hue) 45% 60% / 0.6);
-}
-
-.bf-sec--frame .bf-sec__title {
-  height: 30px;
-  padding: 0 10px;
-  font-weight: 600;
-  border-bottom: 1px solid hsl(var(--bf-hue) 45% 60% / 0.35);
 }
 
 .bf-sec__title {

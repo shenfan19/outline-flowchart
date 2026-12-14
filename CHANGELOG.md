@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.2.0
+
+### Changed
+
+- Boxes are no longer nested. Every heading is one box of the same size. Structure runs left to right as a tree: each heading level has its own column, so headings of the same level line up, with lines from each section to its subsections. Reading runs top to bottom: a section sits level with its first subsection, the others follow below it, and the next section starts below the whole subtree.
+- Dragging a box sets its heading level by the column it is dropped in and its place by the height.
+
+### Removed
+
+- The flow direction setting in View, and the lanes that spread linked chapters side by side.
+
 ## 0.1.2
 
 ### Changed

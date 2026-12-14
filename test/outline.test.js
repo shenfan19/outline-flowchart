@@ -111,49 +111,52 @@ test('text before the first heading and the frontmatter stay put', () => {
   assert.equal(shape(out), '## Reunion | ## Rain [### Street, ### Window] | ## Letter');
 });
 
-import { layoutOutline, dropTarget, LEAF_WIDTH, PAD, HEADER_HEIGHT } from '../src/outline/layout.js';
+import { layoutOutline, dropTarget, BOX_WIDTH, BOX_HEIGHT, COLUMN_GAP, ROW_GAP } from '../src/outline/layout.js';
 
-test('lays frames out nested, children stretched to the frame width', () => {
-  const items = layoutOutline(parseOutline(NOTE).roots, 'LR');
-  const rain = items.find((i) => i.id === 'Rain');
-  const street = items.find((i) => i.id === 'Street');
-  const letter = items.find((i) => i.id === 'Letter');
-  assert.equal(street.parentId, 'Rain');
-  assert.equal(street.absY, rain.absY + HEADER_HEIGHT);
-  assert.equal(street.width, rain.width - 2 * PAD);
-  assert.equal(rain.width, LEAF_WIDTH + 2 * PAD);
-  assert.ok(letter.absX > rain.absX + rain.width, 'top-level sections sit side by side');
-  assert.deepEqual(items.map((i) => i.id).indexOf('Rain') < items.map((i) => i.id).indexOf('Street'), true);
-});
-
-test('drop target: frame under the pointer, a row means next to it, top level by x', () => {
-  const items = layoutOutline(parseOutline(NOTE).roots, 'LR');
+test('flat boxes: one column per heading level, reading order top to bottom', () => {
+  const items = layoutOutline(parseOutline(NOTE).roots);
   const at = (id) => items.find((i) => i.id === id);
-  const rain = at('Rain');
-  const window = at('Window');
-  // Dropped on the lower half of Window, inside Rain: after Window.
-  assert.deepEqual(dropTarget(items, 'Letter', window.absX + 5, window.absY + window.height - 2), { parentId: 'Rain', index: 2 });
-  // Dropped on Rain's title bar: first child.
-  assert.deepEqual(dropTarget(items, 'Letter', rain.absX + 5, rain.absY + 5), { parentId: 'Rain', index: 0 });
-  // Dropped in empty space right of everything: last top-level section.
-  const reunion = at('Reunion');
-  assert.deepEqual(dropTarget(items, 'Street', reunion.absX + reunion.width + 100, 500), { parentId: null, index: 3 });
-  // A frame is never a target for itself.
-  assert.deepEqual(dropTarget(items, 'Rain', at('Street').absX + 5, at('Street').absY + 5).parentId, null);
+  assert.deepEqual(items.map((i) => i.id), ['Rain', 'Street', 'Window', 'Letter', 'Reunion']);
+  assert.ok(items.every((i) => i.width === BOX_WIDTH && i.height === BOX_HEIGHT), 'no box holds another');
+  // Same level, same column.
+  assert.equal(at('Rain').absX, 0);
+  assert.equal(at('Letter').absX, 0);
+  assert.equal(at('Street').absX, BOX_WIDTH + COLUMN_GAP);
+  assert.equal(at('Window').absX, at('Street').absX);
+  // A section is level with its first subsection; the rest follow below.
+  assert.equal(at('Street').absY, at('Rain').absY);
+  assert.equal(at('Window').absY, at('Street').absY + BOX_HEIGHT + ROW_GAP);
+  assert.ok(at('Letter').absY > at('Window').absY + BOX_HEIGHT, 'the next chapter starts below the subtree');
+  const ys = items.map((i) => i.absY);
+  assert.deepEqual([...ys].sort((a, b) => a - b), ys);
 });
 
-test('chapters without links sit in one line; a branch opens a second lane', () => {
-  const roots = parseOutline('## A\n## B\n## C\n## D\n').roots;
-  const flat = layoutOutline(roots, 'LR');
-  assert.deepEqual(flat.map((i) => i.absY), [0, 0, 0, 0]);
-  const order = new Map([['', ['A', 'B', 'C', 'D']]]);
-  const links = [{ source: 'A', target: 'B' }, { source: 'A', target: 'C' }, { source: 'B', target: 'D' }, { source: 'C', target: 'D' }];
-  const branched = layoutOutline(roots, 'LR', order, links);
-  const y = Object.fromEntries(branched.map((i) => [i.id, i.absY]));
-  assert.equal(y.A, 0);
-  assert.equal(y.B, 0);
-  assert.ok(y.C > 0, 'C branches off A beside B');
-  assert.equal(y.D, 0);
-  const x = branched.map((i) => i.absX);
-  assert.deepEqual([...x].sort((a, b) => a - b), x, 'one step per chapter in reading order');
+test('columns follow heading levels, so a skipped level leaves its column empty', () => {
+  const items = layoutOutline(parseOutline('## A\n#### Deep\n### B\n## C\n### D\n').roots);
+  const x = Object.fromEntries(items.map((i) => [i.id, i.absX]));
+  const col = BOX_WIDTH + COLUMN_GAP;
+  assert.deepEqual(x, { A: 0, Deep: 2 * col, B: col, C: 0, D: col });
+});
+
+test('reading order from links decides the order top to bottom', () => {
+  const roots = parseOutline('## A\n## B\n## C\n').roots;
+  const items = layoutOutline(roots, new Map([['', ['C', 'A', 'B']]]));
+  assert.deepEqual(items.map((i) => i.id), ['C', 'A', 'B']);
+});
+
+test('drop target: column gives the level, height the place', () => {
+  const items = layoutOutline(parseOutline(NOTE).roots);
+  const at = (id) => items.find((i) => i.id === id);
+  const col1 = at('Street').absX + 5;
+  const window = at('Window');
+  // Below Window in the subsection column: Rain's last child.
+  assert.deepEqual(dropTarget(items, 'Letter', col1, window.absY + window.height + 2), { parentId: 'Rain', index: 2 });
+  // Above Street in that column, on Rain's row: Rain's first child.
+  assert.deepEqual(dropTarget(items, 'Letter', col1, at('Rain').absY + 2), { parentId: 'Rain', index: 0 });
+  // Far below everything in the first column: last chapter.
+  assert.deepEqual(dropTarget(items, 'Street', 5, 2000), { parentId: null, index: 3 });
+  // Between Rain's subtree and Letter, first column: chapter after Rain.
+  assert.deepEqual(dropTarget(items, 'Street', 5, at('Letter').absY - 2), { parentId: null, index: 1 });
+  // A section never goes under itself.
+  assert.deepEqual(dropTarget(items, 'Rain', col1, window.absY + 2).parentId, null);
 });

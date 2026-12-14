@@ -21,10 +21,6 @@
 
       <div class="bf-card">
         <div class="bf-card__label">View</div>
-        <select v-model="direction" class="dropdown" title="Direction the chapters follow each other in" @change="onViewChange">
-          <option value="LR">Left to right</option>
-          <option value="TB">Top to bottom</option>
-        </select>
         <label class="bf-check">
           <input v-model="showNumbers" type="checkbox" @change="onViewChange">
           Show numbers
@@ -38,7 +34,7 @@
 
     <div v-if="error" class="bf-message bf-message--error">{{ error }}</div>
     <div v-else-if="loaded && sectionCount === 0" class="bf-message">
-      This note has no headings yet. Each heading becomes a box here, and headings under it are boxes inside it. Drag from the dot on a box to another box to say which comes first.
+      This note has no headings yet. Each heading becomes a box here, and headings under it branch off to its right. Drag from the dot on a box to another box to say which comes first.
     </div>
 
     <VueFlow
@@ -104,7 +100,6 @@ const NODE_TYPES = { section: markRaw(SectionNode) };
 const content = ref('');
 const loaded = ref(false);
 const error = ref(null);
-const direction = ref('LR');
 const showNumbers = ref(true);
 const showImplied = ref(true);
 // Bumped to make Vue Flow put every box back where the layout says, e.g.
@@ -120,29 +115,7 @@ const sectionCount = computed(() => outline.value.sections.length);
 const links = computed(() => sectionLinks(read.value));
 const reading = computed(() => readingOrder(read.value));
 
-// Links between top-level sections, lifted from links between anything
-// inside them; they decide the lanes chapters are spread over.
-const rootLinks = computed(() => {
-  const byId = new Map(outline.value.sections.map((s) => [s.id, s]));
-  const rootOf = (s) => {
-    let x = s;
-    while (x.parent) x = x.parent;
-    return x;
-  };
-  const seen = new Set();
-  const out = [];
-  for (const link of links.value) {
-    const a = rootOf(byId.get(link.source));
-    const b = rootOf(byId.get(link.target));
-    const key = `${a.id}->${b.id}`;
-    if (a === b || seen.has(key)) continue;
-    seen.add(key);
-    out.push({ source: a.id, target: b.id });
-  }
-  return out;
-});
-
-const items = computed(() => layoutOutline(outline.value.roots, direction.value, reading.value.order, rootLinks.value));
+const items = computed(() => layoutOutline(outline.value.roots, reading.value.order));
 
 // Place of each section in reading order among its siblings, from 1.
 const rankOf = computed(() => {
@@ -156,15 +129,13 @@ const nodes = computed(() => {
   return items.value.map((item) => ({
     id: item.id,
     type: 'section',
-    position: { x: item.x, y: item.y },
-    ...(item.parentId && { parentNode: item.parentId }),
+    position: { x: item.absX, y: item.absY },
     style: { width: `${item.width}px`, height: `${item.height}px` },
     data: {
       text: item.section.text,
       level: item.section.level,
-      depth: item.depth,
-      rank: showNumbers.value ? rankOf.value.get(item.id) : null,
-      frame: item.section.children.length > 0
+      column: item.column,
+      rank: showNumbers.value ? rankOf.value.get(item.id) : null
     },
     // Taking a heading out of the note is not something a key press on the
     // canvas should do.
@@ -208,6 +179,26 @@ const impliedLinks = computed(() => {
 const IMPLIED_PREFIX = 'implied:';
 const IMPLIED_COLOR = 'var(--text-faint, #9aa0a6)';
 
+// The tree itself: a plain line from each section to each of its
+// subsections, right side to left side. Not a link, and never selectable.
+const TREE_PREFIX = 'tree:';
+const TREE_COLOR = 'var(--background-modifier-border-hover, #b8bec6)';
+
+const treeEdges = computed(() => items.value.filter((i) => i.parentId).map((i) => ({
+  id: `${TREE_PREFIX}${i.parentId}->${i.id}`,
+  source: i.parentId,
+  target: i.id,
+  sourceHandle: HANDLES.right.source,
+  targetHandle: HANDLES.right.target,
+  type: 'smoothstep',
+  deletable: false,
+  selectable: false,
+  focusable: false,
+  class: 'bf-tree',
+  style: { stroke: TREE_COLOR, strokeWidth: 1.5 },
+  markerEnd: undefined
+})));
+
 const edges = computed(() => {
   const at = new Map(items.value.map((i) => [i.id, i]));
   const implied = impliedLinks.value.map((link) => {
@@ -227,7 +218,7 @@ const edges = computed(() => {
       markerEnd: { type: MarkerType.ArrowClosed, color: IMPLIED_COLOR }
     };
   });
-  return [...implied, ...links.value.map((link) => {
+  return [...treeEdges.value, ...implied, ...links.value.map((link) => {
     const a = at.get(link.source);
     const b = at.get(link.target);
     const handles = a && b ? pickHandles(a, b) : HANDLES.bottom;
@@ -302,7 +293,6 @@ const linkNewNote = async () => {
 
 onMounted(async () => {
   const saved = (await plugin?.loadData())?.view;
-  if (saved?.direction) direction.value = saved.direction;
   if (typeof saved?.showNumbers === 'boolean') showNumbers.value = saved.showNumbers;
   if (typeof saved?.showImplied === 'boolean') showImplied.value = saved.showImplied;
   await load();
@@ -318,16 +308,11 @@ onUnmounted(() => {
 });
 
 // View settings are shared by every note and kept in the plugin's data.
-const onViewChange = async (event) => {
-  if (event?.target?.tagName === 'SELECT') {
-    layoutVersion.value++;
-    await nextTick();
-    fitView({ padding: 0.15 });
-  }
+const onViewChange = async () => {
   const data = (await plugin?.loadData()) ?? {};
   await plugin?.saveData({
     ...data,
-    view: { ...data.view, direction: direction.value, showNumbers: showNumbers.value, showImplied: showImplied.value }
+    view: { ...data.view, showNumbers: showNumbers.value, showImplied: showImplied.value }
   });
 };
 
@@ -400,8 +385,7 @@ const linkSections = (source, target) =>
 
 // Vue Flow only reports a connection when the drag ends on or near a dot of
 // the other box. A drag that ends anywhere on another box links to that box
-// too, which is what a large frame needs: its dots are far from where one
-// naturally lets go.
+// too, so one need not aim for a dot.
 let pendingLink = null;
 
 const onConnectStart = ({ nodeId }) => {
@@ -424,7 +408,7 @@ const onConnectEnd = (event) => {
   if (!drag || drag.connected) return;
   const point = pointOf(event);
   if (!point) return;
-  // The innermost box under the pointer; the connection line itself is not
+  // The box under the pointer; the connection line itself is not
   // hit-tested.
   const hit = document.elementsFromPoint(point.x, point.y)
     .map((el) => el.closest?.('.bf-canvas .vue-flow__node'))
@@ -514,13 +498,14 @@ const redo = () => replay(redoStack, undoStack, redoStack.value[redoStack.value.
 
 // ---- Dragging -------------------------------------------------------------
 
-// Center of a node being dragged, in canvas coordinates.
+// Center of a node being dragged, in canvas coordinates; every box is
+// top-level, so its position is already absolute.
 const centerOf = (node) => ({
   x: node.computedPosition.x + (node.dimensions?.width ?? 0) / 2,
   y: node.computedPosition.y + (node.dimensions?.height ?? 0) / 2
 });
 
-// The frame a drop would go into is outlined while dragging. Done on the
+// The section a drop would go under is outlined while dragging. Done on the
 // element directly, so the node list is not rebuilt on every mouse move.
 let markedEl = null;
 const markDropFrame = (id) => {
@@ -533,13 +518,13 @@ const markDropFrame = (id) => {
 
 const onNodeDrag = ({ node }) => {
   const { x, y } = centerOf(node);
-  markDropFrame(dropTarget(items.value, node.id, x, y, direction.value).parentId);
+  markDropFrame(dropTarget(items.value, node.id, x, y).parentId);
 };
 
 const onNodeDragStop = ({ node }) => {
   markDropFrame(null);
   const { x, y } = centerOf(node);
-  const target = dropTarget(items.value, node.id, x, y, direction.value);
+  const target = dropTarget(items.value, node.id, x, y);
   void moveById(node.id, target.parentId, target.index);
 };
 
@@ -655,7 +640,7 @@ const onNodeContextMenu = ({ event, node }) => {
   color: var(--text-error, #d32f2f);
 }
 
-/* The frame a dragged box would drop into. */
+/* The section a dragged box would drop under. */
 .bf-canvas :deep(.vue-flow__node.bf-drop > .bf-sec) {
   outline: 2px dashed var(--interactive-accent, #5b6ee1);
   outline-offset: 2px;
