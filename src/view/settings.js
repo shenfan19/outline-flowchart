@@ -4,7 +4,8 @@
 
 import { DIRECTIONS, ALIGNS, branchFor } from '../outline/layout.js';
 
-export const EDGE_TYPES = [
+// Shapes a branch line can take. Links are always straight.
+export const BRANCH_SHAPES = [
   { value: 'default', label: 'Bezier' },
   { value: 'simplebezier', label: 'Simple curve' },
   { value: 'smoothstep', label: 'Rounded step' },
@@ -16,8 +17,6 @@ export const DEFAULT_VIEW = {
   flow: 'down',
   branch: 'right',
   align: 'start',
-  treeEdge: 'smoothstep',
-  linkEdge: 'default',
   showNumbers: true,
   showImplied: true,
   showWords: false,
@@ -25,7 +24,10 @@ export const DEFAULT_VIEW = {
   levelColors: true
 };
 
-// An empty color or font follows the Obsidian theme.
+// An empty color or font follows the Obsidian theme. Two kinds of line,
+// set apart: branches, from a section to its subsections, show the
+// structure; links, arrows written in the flow callout, set the reading
+// order.
 export const DEFAULT_STYLE = {
   fontFamily: '',
   fontSize: 13,
@@ -34,9 +36,11 @@ export const DEFAULT_STYLE = {
   textColor: '',
   backgroundColor: '',
   borderColor: '',
+  branchShape: 'smoothstep',
+  branchWidth: 1.5,
+  branchColor: '',
+  linkWidth: 1.5,
   linkColor: '',
-  treeColor: '',
-  lineWidth: 1.5,
   arrowSize: 16
 };
 
@@ -44,7 +48,8 @@ export const LIMITS = {
   fontSize: [8, 32],
   previewSize: [8, 24],
   boxWidth: [120, 480],
-  lineWidth: [0.5, 6],
+  branchWidth: [0.5, 6],
+  linkWidth: [0.5, 6],
   arrowSize: [6, 40],
   previewLines: [0, 6]
 };
@@ -64,14 +69,25 @@ export function loadView(saved) {
   const view = pick(DEFAULT_VIEW, saved, (key, value) => {
     if (key === 'flow' || key === 'branch') return DIRECTIONS.includes(value);
     if (key === 'align') return ALIGNS.includes(value);
-    if (key === 'treeEdge' || key === 'linkEdge') return EDGE_TYPES.some((t) => t.value === value);
     return inRange(key, value);
   });
   view.branch = branchFor(view.flow, view.branch);
   return view;
 }
 
-export const loadStyle = (saved) => pick(DEFAULT_STYLE, saved, inRange);
+// Settings saved by 0.3.0 had one line width for both kinds of line, the
+// branch shape in the view, and named branches tree lines.
+const fromOlder = (style, view) => ({
+  ...(style?.lineWidth !== undefined && { branchWidth: style.lineWidth, linkWidth: style.lineWidth }),
+  ...(style?.treeColor !== undefined && { branchColor: style.treeColor }),
+  ...(view?.treeEdge !== undefined && { branchShape: view.treeEdge }),
+  ...style
+});
+
+export const loadStyle = (saved, savedView) => pick(DEFAULT_STYLE, fromOlder(saved, savedView), (key, value) => {
+  if (key === 'branchShape') return BRANCH_SHAPES.some((t) => t.value === value);
+  return inRange(key, value);
+});
 
 // Box height: the title line, and the preview lines when shown.
 export function boxHeight(view, style) {

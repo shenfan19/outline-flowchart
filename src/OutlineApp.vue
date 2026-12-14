@@ -305,35 +305,39 @@ const impliedLinks = computed(() => {
   return out;
 });
 
-// Line width and arrow size from Style. Vue Flow sizes an arrowhead in
+// Two kinds of line, each with its own width and color from Style:
+// branches, plain lines from a section to its subsections, show the
+// structure; links, straight arrows, set the reading order.
+//
+// Vue Flow sizes an arrowhead in
 // units of the line width, so dividing by it keeps the arrow at arrowSize
 // pixels on screen.
 const marker = (color, width) => ({ type: MarkerType.ArrowClosed, width: style.arrowSize / width, height: style.arrowSize / width, color });
 
 const edges = computed(() => {
   const at = itemById.value;
-  const width = style.lineWidth;
-  const linkColor = style.linkColor || themeColor('--text-muted', '#888888');
-  const treeColor = style.treeColor || themeColor('--background-modifier-border-hover', '#b8bec6');
+  const width = style.linkWidth;
+  const linkColor = style.linkColor || themeColor('--text-normal', '#333333');
+  const branchColor = style.branchColor || themeColor('--text-muted', '#777777');
   const faint = themeColor('--text-faint', '#9aa0a6');
   const accent = themeColor('--interactive-accent', '#5b6ee1');
   const sides = (a, b) => (a && b ? pickHandles(a, b) : HANDLES.down);
 
-  // The tree itself: a plain line from each section to each subsection,
-  // leaving on the side the subsections branch off to. Not a link, and
-  // never selectable.
+  // Branches: a plain line from each section to each subsection, leaving
+  // on the side the subsections branch off to. Not a link, and never
+  // selectable.
   const tree = items.value.filter((i) => i.parentId && at.has(i.parentId)).map((i) => ({
     id: `${TREE_PREFIX}${i.parentId}->${i.id}`,
     source: i.parentId,
     target: i.id,
     sourceHandle: HANDLES[view.branch].source,
     targetHandle: HANDLES[view.branch].target,
-    type: view.treeEdge,
+    type: style.branchShape,
     deletable: false,
     selectable: false,
     focusable: false,
     class: 'bf-tree',
-    style: { stroke: treeColor, strokeWidth: width }
+    style: { stroke: branchColor, strokeWidth: style.branchWidth }
   }));
 
   const implied = impliedLinks.value.map((link) => {
@@ -344,7 +348,7 @@ const edges = computed(() => {
       target: link.target,
       sourceHandle: handles.source,
       targetHandle: handles.target,
-      type: view.linkEdge,
+      type: 'straight',
       zIndex: 1000,
       deletable: false,
       class: 'bf-implied',
@@ -374,7 +378,7 @@ const edges = computed(() => {
       target,
       sourceHandle: handles.source,
       targetHandle: handles.target,
-      type: view.linkEdge,
+      type: 'straight',
       zIndex: 1000,
       style: { stroke: color, strokeWidth: w, ...(proxy && { strokeDasharray: '2 3' }) },
       markerEnd: marker(color, w),
@@ -448,7 +452,7 @@ const linkNewNote = async () => {
 onMounted(async () => {
   const data = (await plugin?.loadData()) ?? {};
   Object.assign(view, loadView(data.view));
-  Object.assign(style, loadStyle(data.style));
+  Object.assign(style, loadStyle(data.style, data.view));
   if (data.dock) {
     if (typeof data.dock.open === 'boolean') dock.open = data.dock.open;
     if (Number.isFinite(data.dock.x)) dock.x = data.dock.x;

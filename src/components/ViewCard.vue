@@ -9,7 +9,7 @@
       </select>
     </div>
     <div class="bf-row">
-      <label for="bf-branch" title="The way subsections branch off, at a right angle to the flow">Branch</label>
+      <label for="bf-branch" title="The way branches run to the subsections, at a right angle to the flow">Branches</label>
       <select id="bf-branch" class="dropdown" :value="view.branch" @change="set({ branch: $event.target.value }, true)">
         <option v-for="d in branches" :key="d" :value="d">{{ NAMES[d] }}</option>
       </select>
@@ -20,18 +20,6 @@
         <option value="start">With the first</option>
         <option value="center">Centered</option>
         <option value="end">With the last</option>
-      </select>
-    </div>
-    <div class="bf-row">
-      <label for="bf-tree-edge" title="Lines from each section to its subsections">Tree lines</label>
-      <select id="bf-tree-edge" class="dropdown" :value="view.treeEdge" @change="set({ treeEdge: $event.target.value })">
-        <option v-for="t in EDGE_TYPES" :key="t.value" :value="t.value">{{ t.label }}</option>
-      </select>
-    </div>
-    <div class="bf-row">
-      <label for="bf-link-edge" title="Arrows that set the reading order">Links</label>
-      <select id="bf-link-edge" class="dropdown" :value="view.linkEdge" @change="set({ linkEdge: $event.target.value })">
-        <option v-for="t in EDGE_TYPES" :key="t.value" :value="t.value">{{ t.label }}</option>
       </select>
     </div>
 
@@ -75,7 +63,7 @@
 import { computed } from 'vue';
 import RailCard from './RailCard.vue';
 import { DIRECTIONS, branchFor, isVertical } from '../outline/layout.js';
-import { EDGE_TYPES, LIMITS } from '../view/settings.js';
+import { LIMITS } from '../view/settings.js';
 
 const props = defineProps({
   view: { type: Object, required: true },

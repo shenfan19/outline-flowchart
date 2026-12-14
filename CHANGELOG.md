@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.4.0
+
+### Changed
+
+- Branches and links are two kinds of line, named and set apart everywhere. Branches, the lines from a section to its subsections, show the structure; links, the arrows written in the flow callout, set the reading order.
+- Style has a group for each: boxes; branches, with shape, width and color; links, with width, arrow size and color. Branches and links no longer share one line width.
+- Branches are darker by default, in the theme's muted text color, and links in its normal text color.
+- The branch shape moved from View to Style. Settings saved by 0.3.0 carry over.
+
+### Removed
+
+- The line shape for links: links and note-order arrows are always straight.
+
 ## 0.3.0
 
 ### Added
