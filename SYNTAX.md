@@ -7,12 +7,12 @@ Outline Flowchart 把一篇 Markdown 笔记的标题结构画成一棵由框组�
 任意一篇笔记都可以切换成画布，笔记本身不需要任何准备。画布和 Markdown 是同一篇笔记的两种看法，在同一个标签页里来回切换，和阅读视图与编辑视图的切换一样。
 
 - 切换按钮：每个 Markdown 标签页右上角有一个流程图按钮，点一下这个标签页就换成画布；画布右上角有一个文档按钮，点一下换回 Markdown。
-- 命令 `Switch between markdown and outline flowchart`，或左侧功能区的流程图图标，切换当前标签页。
+- 命令 `Outline Flowchart: Switch between markdown and flowchart`，或左侧功能区的流程图图标，切换当前标签页。
 - 文件列表里右键笔记，选 `Open as outline flowchart`，在当前标签页以画布打开；这篇笔记已经以画布开着时，转到那个标签页。
 
 ## 新建
 
-- 命令 `Create new outline flowchart`，在 Obsidian 设置的新笔记位置新建。
+- 命令 `Outline Flowchart: Create new note`，在 Obsidian 设置的新笔记位置新建。
 - 文件列表里右键文件夹，选 `New outline flowchart`，在这个文件夹里新建。
 
 新建时先输入笔记名，默认是 `Untitled flowchart`，重名时依次加 1、2。新笔记只有一行与笔记同名的一级标题，在当前标签页以画布打开。

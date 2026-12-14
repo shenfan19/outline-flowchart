@@ -28,7 +28,7 @@ export default class OutlineFlowchartPlugin extends Plugin {
 
 		this.addCommand({
 			id: 'switch-view',
-			name: 'Switch between markdown and outline flowchart',
+			name: 'Switch between markdown and flowchart',
 			checkCallback: (checking) => {
 				const leaf = this.app.workspace.getMostRecentLeaf();
 				if (!leaf || !switchable(leaf)) return false;
@@ -39,7 +39,7 @@ export default class OutlineFlowchartPlugin extends Plugin {
 
 		this.addCommand({
 			id: 'new-note',
-			name: 'Create new outline flowchart',
+			name: 'Create new note',
 			callback: () => {
 				const active = this.app.workspace.getActiveFile();
 				void this.createNote(this.app.fileManager.getNewFileParent(active?.path ?? ''));
@@ -164,7 +164,7 @@ interface FlowCommands {
 
 // Text fields keep their own undo, such as the filter's keywords.
 const typingIn = (el: Element | null) =>
-	!!el && (el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement || (el as HTMLElement).isContentEditable);
+	!!el && (el.matches('input, textarea') || (el as HTMLElement).isContentEditable);
 
 class OutlineFlowchartView extends ItemView {
 	filePath: string | null = null;
@@ -230,7 +230,7 @@ class OutlineFlowchartView extends ItemView {
 		container.empty();
 		container.addClass('bf-view');
 		if (!this.filePath) {
-			container.createDiv({ cls: 'bf-view__empty', text: 'Switch a note to this view with the flowchart button in its header, or make one with "Create new outline flowchart".' });
+			container.createDiv({ cls: 'bf-view__empty', text: 'Switch a note to this view with the flowchart button in its header, or make one with "Outline Flowchart: Create new note".' });
 			return;
 		}
 		this.vueApp = createApp(OutlineApp, {

@@ -1,7 +1,8 @@
 /* Styles outside the Vue components: the view container and the name
    prompt. */
-.bf-view {
-  padding: 0 !important;
+/* The tab's own padding goes; this selector outweighs Obsidian's. */
+.workspace-leaf-content[data-type="outline-flowchart-view"] > .view-content.bf-view {
+  padding: 0;
   overflow: hidden;
 }
 

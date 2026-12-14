@@ -123,8 +123,8 @@ let saveTimer = null;
 const SAVE_DELAY_MS = 400;
 
 const saveSettings = () => {
-  if (saveTimer) activeWindow.clearTimeout(saveTimer);
-  saveTimer = activeWindow.setTimeout(async () => {
+  if (saveTimer) window.clearTimeout(saveTimer);
+  saveTimer = window.setTimeout(async () => {
     saveTimer = null;
     const data = (await plugin?.loadData()) ?? {};
     const folded = { ...(data.collapsed ?? {}) };
@@ -136,7 +136,7 @@ const saveSettings = () => {
 
 const refit = async () => {
   await nextTick();
-  activeWindow.setTimeout(() => fitView({ padding: 0.15 }), 30);
+  window.setTimeout(() => fitView({ padding: 0.15 }), 30);
 };
 
 const onSettingsChange = (relayout) => {
@@ -459,8 +459,8 @@ let modifyRef = null;
 let cssRef = null;
 
 const scheduleReload = () => {
-  if (reloadTimer) activeWindow.clearTimeout(reloadTimer);
-  reloadTimer = activeWindow.setTimeout(() => {
+  if (reloadTimer) window.clearTimeout(reloadTimer);
+  reloadTimer = window.setTimeout(() => {
     reloadTimer = null;
     void load();
   }, RELOAD_DELAY_MS);
@@ -505,7 +505,7 @@ onMounted(async () => {
 onUnmounted(() => {
   if (modifyRef) app.vault.offref(modifyRef);
   if (cssRef) app.workspace.offref(cssRef);
-  if (reloadTimer) activeWindow.clearTimeout(reloadTimer);
+  if (reloadTimer) window.clearTimeout(reloadTimer);
 });
 
 const overview = () => fitView({ padding: 0.15 });

@@ -27,7 +27,7 @@ export class SidePane {
     if (expect) {
       for (let attempt = 0; attempt < SYNC_ATTEMPTS; attempt++) {
         if (expect.line < editor.lineCount() && editor.getLine(expect.line).startsWith(expect.prefix)) break;
-        await new Promise((resolve) => activeWindow.setTimeout(resolve, SYNC_INTERVAL_MS));
+        await new Promise((resolve) => window.setTimeout(resolve, SYNC_INTERVAL_MS));
       }
     }
 
@@ -38,7 +38,7 @@ export class SidePane {
     editor.focus();
     // The click that opened the pane can take focus back to the canvas a
     // moment later; focus the editor again unless the user moved on.
-    activeWindow.setTimeout(() => {
+    window.setTimeout(() => {
       if (workspace.getActiveViewOfType(MarkdownView) === this.leaf?.view && !editor.hasFocus()) editor.focus();
     }, REFOCUS_DELAY_MS);
   }

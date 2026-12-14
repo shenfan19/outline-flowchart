@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.6.3
+
+### Changed
+
+- Command names no longer repeat the plugin name: **Switch between markdown and flowchart** and **Create new note**.
+
+### Fixed
+
+- Points flagged by the community directory scan: timers use `window`, text fields are recognised in a way that works across windows, the view's padding is set without `!important`, and the `source-map-js` dependency is updated past its advisory.
+
 ## 0.6.2
 
 ### Changed

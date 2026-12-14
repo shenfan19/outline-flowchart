@@ -74,7 +74,7 @@ const endDrag = () => {
     justDragged = true;
     emit('change');
     // The click that follows the release belongs to the drag.
-    activeWindow.setTimeout(() => { justDragged = false; }, 0);
+    window.setTimeout(() => { justDragged = false; }, 0);
   }
   drag = null;
 };
