@@ -142,17 +142,21 @@ export function layoutOutline(roots, options = {}) {
   return out;
 }
 
-// Where a box dropped with its center at canvas (x, y) lands:
-// {parentId (null for the top level), index among that parent's children
-// without the dragged section}. The column under the pointer gives the
+// Where boxes dropped with the center of the one held at canvas (x, y) land:
+// {parentId (null for the top level), index among that parent's shown
+// children without the dragged sections, afterId: the child they go right
+// after in reading order, or null when they go first}. `dragged` is a
+// section id or a list of them. The column under the pointer gives the
 // heading level. The place along the flow picks, level by level, the
 // subtree the drop falls in: a drop past a subtree's column goes inside it,
 // a drop at its column or before goes next to it, before or after by which
-// half of the subtree it falls in.
-export function dropTarget(items, draggedId, x, y, options = {}) {
+// half of the subtree it falls in. `options.order` is the reading order,
+// used for the children of folded sections, which have no boxes.
+export function dropTarget(items, dragged, x, y, options = {}) {
   const f = frame(options);
+  const draggedIds = new Set(Array.isArray(dragged) ? dragged : [dragged]);
   const insideDragged = (item) => {
-    for (let s = item.section; s; s = s.parent) if (s.id === draggedId) return true;
+    for (let s = item.section; s; s = s.parent) if (draggedIds.has(s.id)) return true;
     return false;
   };
   const rest = items.filter((i) => !insideDragged(i));
@@ -173,26 +177,30 @@ export function dropTarget(items, draggedId, x, y, options = {}) {
     up.end = Math.max(up.end, s.end);
   }
   const kidsOf = (id) => rest.filter((i) => i.parentId === id);
-  const childCount = (item) => item.section.children.filter((c) => c.id !== draggedId).length;
+  // All children of a section, shown or not, in reading order.
+  const childIds = (item) => (options.order?.get(item.id) ?? item.section.children.map((c) => c.id)).filter((id) => !draggedIds.has(id));
+  const atEnd = (item) => {
+    const ids = childIds(item);
+    return { parentId: item.id, index: ids.length, afterId: ids.length ? ids[ids.length - 1] : null };
+  };
+  const between = (parentId, kids, index) => ({ parentId, index, afterId: index > 0 ? kids[index - 1].id : null });
 
   const descend = (parent) => {
     const kids = kidsOf(parent?.id ?? null);
-    if (!kids.length) return { parentId: parent?.id ?? null, index: parent ? childCount(parent) : 0 };
+    if (!kids.length) return parent ? atEnd(parent) : { parentId: null, index: 0, afterId: null };
     for (let i = 0; i < kids.length; i++) {
       const kid = kids[i];
       const s = span.get(kid.id);
       if (vc < s.start - tolerance || vc > s.end + tolerance) continue;
-      if (column > kid.column) {
-        return kid.collapsed ? { parentId: kid.id, index: childCount(kid) } : descend(kid);
-      }
-      return { parentId: parent?.id ?? null, index: vc < (s.start + s.end) / 2 ? i : i + 1 };
+      if (column > kid.column) return kid.collapsed ? atEnd(kid) : descend(kid);
+      return between(parent?.id ?? null, kids, vc < (s.start + s.end) / 2 ? i : i + 1);
     }
     // In a gap between subtrees: next to them, or at the end of the one
     // just before when the drop is past its column.
     const index = kids.filter((k) => span.get(k.id).end < vc).length;
     const before = kids[index - 1];
-    if (before && column > before.column) return { parentId: before.id, index: childCount(before) };
-    return { parentId: parent?.id ?? null, index };
+    if (before && column > before.column) return atEnd(before);
+    return between(parent?.id ?? null, kids, index);
   };
   return descend(null);
 }

@@ -1,7 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  readLinks, sectionLinks, readingOrder, addLink, removeLink, refreshLinkTitles, reorderByFlow, linkInNoteOrder
+  readLinks, sectionLinks, readingOrder, addLink, removeLink, refreshLinkTitles, reorderByFlow, linkInNoteOrder,
+  moveInFlow, promoteTarget, demoteTarget
 } from '../src/outline/links.js';
 
 const NOTE = `# Novel
@@ -112,4 +113,71 @@ test('linking in note order chains siblings at every level and changes no order'
   // The text of the note, without the flow callout and the block ids.
   const words = (t) => t.split('\n').filter((l) => l.trim() && !l.startsWith('>') && !l.startsWith('^of-'));
   assert.deepEqual(words(out), words(NOTE), 'the text is the same, bar the callout, the ids and a blank line the id needed');
+});
+
+const linked = linkInNoteOrder(NOTE).content;
+const linkList = (content) => sectionLinks(readLinks(content)).map((l) => `${l.source}>${l.target}`).sort();
+const move = (content, ids, parentId, afterId) => {
+  const r = moveInFlow(content, ids, parentId, afterId);
+  assert.equal(r.problem, null);
+  return r.content;
+};
+
+test('a move across levels takes the links with it', () => {
+  const out = move(linked, ['Letter'], 'Rain', 'Street');
+  assert.deepEqual(order(out), ['Rain', 'Reunion']);
+  assert.deepEqual(order(out, 'Rain'), ['Street', 'Letter', 'Window']);
+  assert.deepEqual(linkList(out), ['Letter>Window', 'Rain>Reunion', 'Street>Letter']);
+  assert.match(out, /### Letter/);
+});
+
+test('a move within its level rewires the links around it', () => {
+  const out = move(linked, ['Reunion'], null, 'Rain');
+  assert.deepEqual(order(out), ['Rain', 'Reunion', 'Letter']);
+  assert.deepEqual(linkList(out).filter((l) => !l.startsWith('Street')), ['Rain>Reunion', 'Reunion>Letter']);
+  assert.equal(move(linked, ['Letter'], null, 'Rain'), linked, 'dropped where it is, nothing changes');
+});
+
+test('the place after a section is taken in reading order, not note order', () => {
+  // Reading order Rain, Reunion, Letter; the note has Letter before Reunion.
+  const flow = move(linked, ['Reunion'], null, 'Rain');
+  const out = move(flow, ['Street'], null, 'Reunion');
+  assert.deepEqual(order(out), ['Rain', 'Reunion', 'Street', 'Letter']);
+  assert.deepEqual(order(out, 'Rain'), ['Window']);
+});
+
+test('several sections move together, in reading order', () => {
+  const out = move(linked, ['Reunion', 'Letter'], 'Rain', null);
+  assert.deepEqual(order(out), ['Rain']);
+  assert.deepEqual(order(out, 'Rain'), ['Letter', 'Reunion', 'Street', 'Window']);
+  // A subsection chosen along with its parent moves inside it.
+  const both = move(linked, ['Rain', 'Street'], null, 'Reunion');
+  assert.deepEqual(order(both), ['Letter', 'Reunion', 'Rain']);
+  assert.deepEqual(order(both, 'Rain'), ['Street', 'Window']);
+});
+
+test('a move into itself or past level 6 is refused and changes nothing', () => {
+  const r = moveInFlow(linked, ['Rain'], 'Street', null);
+  assert.match(r.problem, /itself/);
+  assert.equal(r.content, linked);
+});
+
+test('a note without links gets the links its new order needs', () => {
+  const out = move(NOTE, ['Window'], null, null);
+  assert.deepEqual(order(out), ['Window', 'Rain', 'Letter', 'Reunion']);
+  assert.deepEqual(linkList(out), ['Window>Rain']);
+});
+
+test('promote and demote follow the reading order', () => {
+  const read = readLinks(linked);
+  const up = promoteTarget(read, 'Street');
+  assert.deepEqual(up, { parentId: null, afterId: 'Rain' });
+  const out = move(linked, ['Street'], up.parentId, up.afterId);
+  assert.deepEqual(order(out), ['Rain', 'Street', 'Letter', 'Reunion']);
+  assert.equal(promoteTarget(read, 'Rain'), null);
+  // Reunion comes right after Rain once it is moved there, so it goes under Rain.
+  const flow = move(linked, ['Reunion'], null, 'Rain');
+  const down = demoteTarget(readLinks(flow), 'Reunion');
+  assert.deepEqual(down, { parentId: 'Rain', afterId: 'Window' });
+  assert.equal(demoteTarget(read, 'Rain'), null);
 });

@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  parseOutline, moveSection, moveProblem, promoteSection, demoteSection, promoteTarget, demoteTarget
+  parseOutline, moveSection, moveProblem
 } from '../src/outline/outline.js';
 
 const NOTE = `---
@@ -87,24 +87,6 @@ test('refuses moves into itself or below level 6', () => {
   assert.match(moveProblem(deep, at('## f'), at('###### e')), /level/);
 });
 
-test('promote puts a section right after its parent, one level up', () => {
-  const out = promoteSection(NOTE, lineOf(NOTE, 'Street'));
-  assert.equal(shape(out), '## Rain [### Window] | ## Street | ## Letter | ## Reunion');
-  // The last child is promoted in place.
-  assert.equal(shape(promoteSection(NOTE, lineOf(NOTE, 'Window'))), '## Rain [### Street] | ## Window | ## Letter | ## Reunion');
-  assert.equal(promoteTarget(NOTE, lineOf(NOTE, 'Rain')), null);
-});
-
-test('demote makes a section the last child of the one before it', () => {
-  const out = demoteSection(NOTE, lineOf(NOTE, 'Letter'));
-  assert.equal(shape(out), '## Rain [### Street, ### Window, ### Letter] | ## Reunion');
-  assert.equal(demoteTarget(NOTE, lineOf(NOTE, 'Rain')), null);
-  assert.equal(demoteTarget(NOTE, lineOf(NOTE, 'Street')), null);
-  // Demoting a subtree shifts all of it.
-  const both = demoteSection(NOTE.replace('## Letter', '## Letter\n\n### PS'), lineOf(NOTE, 'Letter'));
-  assert.ok(both.includes('### Letter') && both.includes('#### PS'));
-});
-
 test('text before the first heading and the frontmatter stay put', () => {
   const out = moveSection(NOTE, lineOf(NOTE, 'Reunion'), null, 0);
   assert.ok(out.startsWith('---\ntags: x\n---\n# My Novel\n\nIntro text.\n\n## Reunion\n\nThey met.\n\n## Rain'));
@@ -187,13 +169,20 @@ test('drop target: column gives the level, place along the flow the position', (
   const col1 = at('Street').x + BOX_WIDTH / 2;
   const col0 = BOX_WIDTH / 2;
   const window = at('Window');
-  assert.deepEqual(dropTarget(items, 'Letter', col1, window.y + window.height + 2), { parentId: 'Rain', index: 2 });
-  assert.deepEqual(dropTarget(items, 'Letter', col1, at('Rain').y + 2), { parentId: 'Rain', index: 0 });
-  assert.deepEqual(dropTarget(items, 'Street', col0, 2000), { parentId: null, index: 3 });
-  assert.deepEqual(dropTarget(items, 'Street', col0, at('Letter').y - 2), { parentId: null, index: 1 });
+  assert.deepEqual(dropTarget(items, 'Letter', col1, window.y + window.height + 2), { parentId: 'Rain', index: 2, afterId: 'Window' });
+  assert.deepEqual(dropTarget(items, 'Letter', col1, at('Rain').y + 2), { parentId: 'Rain', index: 0, afterId: null });
+  assert.deepEqual(dropTarget(items, 'Street', col0, 2000), { parentId: null, index: 3, afterId: 'Reunion' });
+  assert.deepEqual(dropTarget(items, 'Street', col0, at('Letter').y - 2), { parentId: null, index: 1, afterId: 'Rain' });
   assert.deepEqual(dropTarget(items, 'Rain', col1, window.y + 2).parentId, null);
   // Past the last chapter's column, below it: its last subsection.
-  assert.deepEqual(dropTarget(items, 'Street', col1, 2000), { parentId: 'Reunion', index: 0 });
+  assert.deepEqual(dropTarget(items, 'Street', col1, 2000), { parentId: 'Reunion', index: 0, afterId: null });
+  // Several boxes: none of them counts as a place to drop.
+  assert.deepEqual(dropTarget(items, ['Letter', 'Street'], col0, 2000), { parentId: null, index: 2, afterId: 'Reunion' });
+  // A folded section takes the drop at the end of its children, in reading order.
+  const folded = layoutOutline(parseOutline(NOTE).roots, { collapsed: new Set(['Rain']) });
+  const rain = folded.find((i) => i.id === 'Rain');
+  const order = new Map([['Rain', ['Window', 'Street']]]);
+  assert.deepEqual(dropTarget(folded, 'Letter', col1, rain.y + 2, { order }), { parentId: 'Rain', index: 2, afterId: 'Street' });
 });
 
 test('drop target works the same in a turned layout', () => {
@@ -203,12 +192,12 @@ test('drop target works the same in a turned layout', () => {
   const center = (i) => [i.x + i.width / 2, i.y + i.height / 2];
   // On Street itself, a column further on: Street's first subsection.
   const [sx, sy] = center(at('Street'));
-  assert.deepEqual(dropTarget(items, 'Letter', sx, sy - (BOX_HEIGHT + 48), options), { parentId: 'Street', index: 0 });
+  assert.deepEqual(dropTarget(items, 'Letter', sx, sy - (BOX_HEIGHT + 48), options), { parentId: 'Street', index: 0, afterId: null });
   // Rain's own column, level with Window, the far half of Rain's subtree:
   // after Rain.
   const [, ry] = center(at('Rain'));
   const [wx] = center(at('Window'));
-  assert.deepEqual(dropTarget(items, 'Reunion', wx, ry, options), { parentId: null, index: 1 });
+  assert.deepEqual(dropTarget(items, 'Reunion', wx, ry, options), { parentId: null, index: 1, afterId: 'Rain' });
 });
 
 import { renameHeading, insertSection } from '../src/outline/outline.js';

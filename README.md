@@ -10,12 +10,13 @@ A note and its flowchart are two views of one note, switched in the same tab the
 - **Note order**: sections that no link orders yet, such as headings written later, are joined by dashed arrows in the order of the note. Right-click one to make it a real link.
 - **Link**: drag from a dot on a box and let go anywhere on another box. The first comes before the second. Chapters, subsections and subsections of different chapters can all be linked. Click a box to highlight its links.
 - **Unlink**: right-click a link and choose **Delete link**, or select it and press Delete.
-- **Move a section**: drag its box. The column it is dropped in sets the heading level and the place along the flow sets its place in the note; the outlined box is the section it will go under. Its subsections come along, and the heading levels shift to fit.
+- **Move a section**: drag its box by its title. The column it is dropped in sets the heading level and the place along the flow sets its place in the reading order; the outlined box is the section it will go under. Its subsections come along, and the heading levels shift to fit. The links follow: the links that tied it to its old place go, the two sections it leaves are linked when they held it between them, and it is linked in between its new neighbours. While dragging, the links that would go fade and the ones that would be added are drawn dashed.
+- **Move several**: Shift-drag on the canvas to select boxes, or Ctrl-click (Cmd-click on a Mac) to add one, then drag any of them. They land one after another, in their reading order. Dragging the empty canvas pans it.
 - **Fold**: the − button on a box with subsections folds them away, and +N unfolds them. **Levels** in View folds the whole note to a number of levels. Folded sections are remembered per note.
-- **Right-click a box** to open, rename, add a subsection or a section after it, fold, promote or demote it.
+- **Right-click a box** to open, rename, add a subsection or a section after it, fold, promote or demote it. Promote and demote follow the reading order and move the links like a drag.
 - **Open**: double-click a box to open the note in a side pane at that heading.
 - **Reorder** puts the sections of the note in reading order.
-- **Undo** and **Redo** step through your changes, unless the note was edited since.
+- **Undo** and **Redo** step through your changes, unless the note was edited since. Keys: Ctrl+Z (Cmd+Z on a Mac) undoes, Ctrl+Shift+Z or Ctrl+Y redoes, while the flowchart tab is active.
 
 The controls sit in one dock that folds into a gear button and can be dragged anywhere on the canvas:
 

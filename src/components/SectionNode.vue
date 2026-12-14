@@ -70,7 +70,7 @@ defineProps({
   color: var(--bf-text);
   background: var(--bf-bg);
   border: 1px solid var(--bf-border);
-  cursor: grab;
+  cursor: default;
   overflow: hidden;
 }
 
@@ -92,6 +92,11 @@ defineProps({
   gap: 6px;
   min-width: 0;
   flex: none;
+}
+
+/* A hand only on the title text, where a box is picked up. */
+.bf-sec__text {
+  cursor: grab;
 }
 
 .bf-sec__badge,

@@ -1,4 +1,4 @@
-import { ItemView, MarkdownView, Plugin, TFile, TFolder, ViewStateResult, WorkspaceLeaf, normalizePath } from 'obsidian';
+import { ItemView, MarkdownView, Plugin, Scope, TFile, TFolder, ViewStateResult, WorkspaceLeaf, normalizePath } from 'obsidian';
 import { createApp, App as VueApp } from 'vue';
 import OutlineApp from './src/OutlineApp.vue';
 import { setPlugin } from './src/pluginContext';
@@ -157,13 +157,35 @@ interface FlowViewState extends Record<string, unknown> {
 	file?: string;
 }
 
+interface FlowCommands {
+	undo: () => void;
+	redo: () => void;
+}
+
+// Text fields keep their own undo, such as the filter's keywords.
+const typingIn = (el: Element | null) =>
+	!!el && (el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement || (el as HTMLElement).isContentEditable);
+
 class OutlineFlowchartView extends ItemView {
 	filePath: string | null = null;
 	private vueApp: VueApp | null = null;
+	private commands: FlowCommands | null = null;
 
 	constructor(leaf: WorkspaceLeaf, private plugin: OutlineFlowchartPlugin) {
 		super(leaf);
 		this.addAction(MARKDOWN_ICON, SWITCH_TO_MARKDOWN, () => void this.plugin.switchView(this.leaf));
+		// Undo and redo while this tab is the active one, as in an editor.
+		this.scope = new Scope(this.app.scope);
+		this.scope.register(['Mod'], 'z', () => this.run('undo'));
+		this.scope.register(['Mod', 'Shift'], 'z', () => this.run('redo'));
+		this.scope.register(['Mod'], 'y', () => this.run('redo'));
+	}
+
+	// Returns false when the key was used, so nothing else acts on it.
+	private run(name: keyof FlowCommands) {
+		if (!this.commands || typingIn(this.containerEl.doc.activeElement)) return true;
+		this.commands[name]();
+		return false;
 	}
 
 	getViewType() {
@@ -211,7 +233,10 @@ class OutlineFlowchartView extends ItemView {
 			container.createDiv({ cls: 'bf-view__empty', text: 'Switch a note to this view with the flowchart button in its header, or make one with "Create new outline flowchart".' });
 			return;
 		}
-		this.vueApp = createApp(OutlineApp, { filePath: this.filePath });
+		this.vueApp = createApp(OutlineApp, {
+			filePath: this.filePath,
+			bindCommands: (commands: FlowCommands) => { this.commands = commands; }
+		});
 		this.vueApp.mount(container);
 	}
 
@@ -220,5 +245,6 @@ class OutlineFlowchartView extends ItemView {
 			this.vueApp.unmount();
 			this.vueApp = null;
 		}
+		this.commands = null;
 	}
 }

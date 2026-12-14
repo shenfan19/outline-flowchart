@@ -5,8 +5,8 @@
         <div class="bf-stats">{{ sectionCount }} headings · {{ links.length }} links · {{ totalWords }} words</div>
         <div class="bf-buttons">
           <button class="mod-cta" title="Fit everything in the view" @click="overview">Overview</button>
-          <button :disabled="!undoStack.length" title="Undo the last change to the note" @click="undo">Undo</button>
-          <button :disabled="!redoStack.length" title="Redo the change just undone" @click="redo">Redo</button>
+          <button :disabled="!undoStack.length" title="Undo the last change to the note (Ctrl+Z, Cmd+Z on a Mac)" @click="undo">Undo</button>
+          <button :disabled="!redoStack.length" title="Redo the change just undone (Ctrl+Shift+Z or Ctrl+Y)" @click="redo">Redo</button>
           <button title="Put the sections of the note in reading order" @click="reorderNote">Reorder</button>
         </div>
       </RailCard>
@@ -34,6 +34,8 @@
       @nodes-initialized="onNodesInitialized"
       @node-drag="onNodeDrag"
       @node-drag-stop="onNodeDragStop"
+      @selection-drag="onSelectionDrag"
+      @selection-drag-stop="onSelectionDragStop"
       @node-click="onNodeClick"
       @pane-click="selectedId = null"
       @node-double-click="onNodeDoubleClick"
@@ -64,11 +66,11 @@ import StyleCard from './components/StyleCard.vue';
 import FilterCard from './components/FilterCard.vue';
 import { getApp, getPlugin } from './pluginContext';
 import {
-  parseOutline, moveSection, moveProblem, promoteTarget, demoteTarget, renameHeading, insertSection, headingProblem
+  parseOutline, renameHeading, insertSection, headingProblem
 } from './outline/outline.js';
 import {
   readLinks, sectionLinks, readingOrder, addLink, removeLink, refreshLinkTitles, reorderByFlow,
-  linkInNoteOrder
+  linkInNoteOrder, moveInFlow, promoteTarget, demoteTarget
 } from './outline/links.js';
 import { layoutOutline, dropTarget, HANDLES } from './outline/layout.js';
 import { sectionTexts } from './outline/sectionText.js';
@@ -81,6 +83,11 @@ const props = defineProps({
   filePath: {
     type: String,
     required: true
+  },
+  // Called once with {undo, redo}, for the keys the view handles.
+  bindCommands: {
+    type: Function,
+    default: null
   }
 });
 
@@ -283,6 +290,7 @@ const LOOP_COLOR = '#d32f2f';
 const IMPLIED_PREFIX = 'implied:';
 const TREE_PREFIX = 'tree:';
 const PROXY_PREFIX = 'proxy:';
+const PREVIEW_PREFIX = 'preview:';
 
 const selectedId = ref(null);
 
@@ -366,6 +374,8 @@ const edges = computed(() => {
     if (!source || !target || source === target) continue;
     const proxy = source !== link.source || target !== link.target;
     const hl = selectedId.value && (link.source === selectedId.value || link.target === selectedId.value);
+    // A link the box being dragged would take away, faded and broken.
+    const cut = dragPreview.value?.removed.has(`${link.source}->${link.target}`);
     const color = loop ? LOOP_COLOR : (hl ? accent : linkColor);
     const w = hl ? width + 1 : width;
     const handles = sides(at.get(source), at.get(target));
@@ -377,14 +387,41 @@ const edges = computed(() => {
       targetHandle: handles.target,
       type: 'straight',
       zIndex: 1000,
-      style: { stroke: color, strokeWidth: w, ...(proxy && { strokeDasharray: '2 3' }) },
+      style: {
+        stroke: color,
+        strokeWidth: w,
+        ...(proxy && { strokeDasharray: '2 3' }),
+        ...(cut && { strokeDasharray: '3 6', opacity: 0.35 })
+      },
       markerEnd: marker(color, w),
       ...(proxy && { deletable: false, class: 'bf-proxy' })
     };
     if (proxy) proxies.set(edge.id, edge);
     else real.push(edge);
   }
-  return [...tree, ...implied, ...real, ...proxies.values()];
+  // The links the drop would add, in the accent color, dashed.
+  const added = (dragPreview.value?.added ?? []).flatMap((link) => {
+    const source = shownAs(link.source);
+    const target = shownAs(link.target);
+    if (!source || !target || source === target) return [];
+    const handles = sides(at.get(source), at.get(target));
+    return [{
+      id: `${PREVIEW_PREFIX}${link.source}->${link.target}`,
+      source,
+      target,
+      sourceHandle: handles.source,
+      targetHandle: handles.target,
+      type: 'straight',
+      zIndex: 1001,
+      deletable: false,
+      selectable: false,
+      focusable: false,
+      class: 'bf-preview',
+      style: { stroke: accent, strokeWidth: width + 1, strokeDasharray: '6 4' },
+      markerEnd: marker(accent, width + 1)
+    }];
+  });
+  return [...tree, ...implied, ...real, ...proxies.values(), ...added];
 });
 
 const file = () => {
@@ -457,6 +494,7 @@ onMounted(async () => {
   }
   const folded = data.collapsed?.[props.filePath];
   if (Array.isArray(folded)) collapsed.value = new Set(folded);
+  props.bindCommands?.({ undo, redo });
   await load();
   await linkNewNote();
   modifyRef = app.vault.on('modify', (f) => {
@@ -503,29 +541,15 @@ const UNDO_LIMIT = 30;
 
 const sectionIn = (text, id) => (id === null ? null : parseOutline(text).sections.find((s) => s.id === id) ?? null);
 
-const moveById = (sectionId, parentId, index) =>
+// Moves sections under `parentId`, right after `afterId` in reading order,
+// and rewires their links to match; see moveInFlow. A move that cannot be
+// done says why and changes nothing.
+const moveInNote = (ids, parentId, afterId) =>
   edit((text) => {
-    const section = sectionIn(text, sectionId);
-    const parent = sectionIn(text, parentId);
-    if (!section || (parentId !== null && !parent)) return text;
-    const problem = moveProblem(text, section.line, parent ? parent.line : null);
-    if (problem) {
-      new Notice(problem);
-      return text;
-    }
-    return moveSection(text, section.line, parent ? parent.line : null, index);
+    const r = moveInFlow(text, ids, parentId, afterId);
+    if (r.problem) new Notice(r.problem);
+    return r.content;
   });
-
-const moveToTarget = (sectionId, target) => (target ? moveById(sectionId, target.parentId, target.index) : null);
-
-const targetFor = (sectionId, find) => {
-  const section = sectionIn(content.value, sectionId);
-  if (!section) return null;
-  const t = find(content.value, section.line);
-  if (!t) return null;
-  const parent = t.parentLine === null ? null : outline.value.sections.find((s) => s.line === t.parentLine);
-  return { parentId: parent ? parent.id : null, index: t.index };
-};
 
 const renameById = async (id) => {
   const section = sectionIn(content.value, id);
@@ -605,7 +629,7 @@ const unlink = (sourceId, targetId) =>
     return a?.blockId && b?.blockId ? removeLink(text, a.blockId, b.blockId) : text;
   });
 
-const isDrawnOnly = (id) => id.startsWith(IMPLIED_PREFIX) || id.startsWith(TREE_PREFIX) || id.startsWith(PROXY_PREFIX);
+const isDrawnOnly = (id) => [IMPLIED_PREFIX, TREE_PREFIX, PROXY_PREFIX, PREVIEW_PREFIX].some((p) => id.startsWith(p));
 
 // A selected link removed with Delete or Backspace.
 const onEdgesChange = (changes) => {
@@ -687,17 +711,51 @@ const markDropFrame = (id) => {
   markedEl = el;
 };
 
-const onNodeDrag = ({ node }) => {
+// Where the boxes being dragged would land, and the links that move would
+// take away and add, drawn on the canvas until they are dropped. Worked
+// out again only when the place changes.
+const dragPreview = shallowRef(null);
+
+const dragIds = (node, nodes) => (nodes?.length ? nodes.map((n) => n.id) : [node.id]);
+
+const dropFor = (node, nodes) => {
+  const ids = dragIds(node, nodes);
   const { x, y } = centerOf(node);
-  markDropFrame(dropTarget(items.value, node.id, x, y, layoutOptions.value).parentId);
+  const target = dropTarget(items.value, ids, x, y, { ...layoutOptions.value, order: reading.value.order });
+  return { ids, ...target, key: `${ids.join('\n')}|${target.parentId}|${target.afterId}` };
 };
 
-const onNodeDragStop = ({ node }) => {
-  markDropFrame(null);
-  const { x, y } = centerOf(node);
-  const target = dropTarget(items.value, node.id, x, y, layoutOptions.value);
-  void moveById(node.id, target.parentId, target.index);
+const onNodeDrag = ({ node, nodes }) => {
+  const drop = dropFor(node, nodes);
+  markDropFrame(drop.parentId);
+  if (dragPreview.value?.key === drop.key) return;
+  const { content: after, problem } = moveInFlow(content.value, drop.ids, drop.parentId, drop.afterId);
+  const keyOf = (l) => `${l.source}->${l.target}`;
+  const now = new Set(links.value.map(keyOf));
+  const next = problem ? [] : sectionLinks(readLinks(after));
+  const kept = new Set(next.map(keyOf));
+  dragPreview.value = {
+    key: drop.key,
+    removed: problem ? new Set() : new Set([...now].filter((k) => !kept.has(k))),
+    added: next.filter((l) => !now.has(keyOf(l)))
+  };
 };
+
+const onNodeDragStop = ({ node, nodes }) => {
+  markDropFrame(null);
+  dragPreview.value = null;
+  const drop = dropFor(node, nodes);
+  void moveInNote(drop.ids, drop.parentId, drop.afterId);
+};
+
+// Boxes selected together and dragged by their selection frame: the first
+// of them in reading order stands for the drop.
+const leadOf = (nodes) => {
+  const rank = new Map(items.value.map((i, k) => [i.id, k]));
+  return [...nodes].sort((a, b) => (rank.get(a.id) ?? 0) - (rank.get(b.id) ?? 0))[0];
+};
+const onSelectionDrag = ({ nodes }) => nodes.length && onNodeDrag({ node: leadOf(nodes), nodes });
+const onSelectionDragStop = ({ nodes }) => nodes.length && onNodeDragStop({ node: leadOf(nodes), nodes });
 
 // ---- Opening and menus ----------------------------------------------------
 
@@ -718,8 +776,8 @@ const onNodeContextMenu = ({ event, node }) => {
   event.preventDefault();
   const section = sectionIn(content.value, node.id);
   if (!section) return;
-  const promote = targetFor(node.id, promoteTarget);
-  const demote = targetFor(node.id, demoteTarget);
+  const promote = promoteTarget(read.value, node.id);
+  const demote = demoteTarget(read.value, node.id);
   const siblings = section.parent ? section.parent.children : parseOutline(content.value).roots;
   const place = siblings.findIndex((s) => s.id === section.id);
   const menu = new Menu();
@@ -737,9 +795,9 @@ const onNodeContextMenu = ({ event, node }) => {
   }
   menu.addSeparator();
   menu.addItem((item) => item.setTitle('Promote, one level up').setIcon('arrow-up-left')
-    .setDisabled(!promote).onClick(() => moveToTarget(node.id, promote)));
+    .setDisabled(!promote).onClick(() => moveInNote([node.id], promote.parentId, promote.afterId)));
   menu.addItem((item) => item.setTitle('Demote, into the heading above').setIcon('arrow-down-right')
-    .setDisabled(!demote).onClick(() => moveToTarget(node.id, demote)));
+    .setDisabled(!demote).onClick(() => moveInNote([node.id], demote.parentId, demote.afterId)));
   if (undoStack.value.length) {
     menu.addSeparator();
     menu.addItem((item) => item.setTitle('Undo').setIcon('undo').onClick(undo));
@@ -789,6 +847,30 @@ const onNodeContextMenu = ({ event, node }) => {
    only; give sections a visible one too. */
 .bf-canvas :deep(.vue-flow__node.selected > .bf-sec) {
   box-shadow: 0 0 0 2px var(--interactive-accent, #5b6ee1);
+}
+
+/* Pointer: an arrow over the canvas and the boxes, a hand on a box's title
+   where it is picked up, and while the canvas or a box is dragged. Vue
+   Flow's own rules put a hand on the pane and on every node. */
+.bf-canvas :deep(.vue-flow__pane),
+.bf-canvas :deep(.vue-flow__pane.draggable),
+.bf-canvas :deep(.vue-flow__pane.selection),
+.bf-canvas :deep(.vue-flow__node),
+.bf-canvas :deep(.vue-flow__node.draggable),
+.bf-canvas :deep(.vue-flow__nodesselection-rect) {
+  cursor: default;
+}
+
+.bf-canvas :deep(.vue-flow__pane.dragging),
+.bf-canvas :deep(.vue-flow__node.dragging),
+.bf-canvas :deep(.vue-flow__node.dragging .bf-sec__text),
+.bf-canvas :deep(.vue-flow__nodesselection-rect.dragging) {
+  cursor: grabbing;
+}
+
+/* The links a drop would add take no clicks. */
+.bf-canvas :deep(.vue-flow__edge.bf-preview) {
+  pointer-events: none;
 }
 
 /* Tree lines are drawn under the boxes and take no clicks. */

@@ -178,41 +178,6 @@ function joinBlock(rest, at, block) {
   return out.join('\n');
 }
 
-// Where a section can go one level up: right after its parent, among the
-// parent's siblings. Null for a top-level section.
-export function promoteTarget(content, line) {
-  const outline = parseOutline(content);
-  const section = findSection(outline, line);
-  if (!section?.parent) return null;
-  const parent = section.parent;
-  const grand = parent.parent;
-  const siblings = (grand ? grand.children : outline.roots);
-  return { parentLine: grand ? grand.line : null, index: siblings.indexOf(parent) + 1 };
-}
-
-// Where a section can go one level down: as the last child of the section
-// just before it at the same level. Null when there is none.
-export function demoteTarget(content, line) {
-  const outline = parseOutline(content);
-  const section = findSection(outline, line);
-  if (!section) return null;
-  const siblings = section.parent ? section.parent.children : outline.roots;
-  const i = siblings.indexOf(section);
-  if (i <= 0) return null;
-  const prev = siblings[i - 1];
-  return { parentLine: prev.line, index: prev.children.length };
-}
-
-export function promoteSection(content, line) {
-  const t = promoteTarget(content, line);
-  return t ? moveSection(content, line, t.parentLine, t.index) : content;
-}
-
-export function demoteSection(content, line) {
-  const t = demoteTarget(content, line);
-  return t ? moveSection(content, line, t.parentLine, t.index) : content;
-}
-
 // Heading text that keeps the note's structure: one line, and not empty.
 export function headingProblem(text) {
   if (!text.trim()) return 'Enter a title.';

@@ -1,5 +1,23 @@
 # Changelog
 
+## 0.6.0
+
+### Added
+
+- Several boxes move together: select them with Shift-drag or Ctrl-click (Cmd-click on a Mac) and drag one of them or their frame. They land one after another, in their reading order.
+- While a box is dragged, the links the drop would remove fade and the links it would add are drawn dashed in the accent color.
+- Keys for Undo and Redo in the flowchart tab: Ctrl+Z (Cmd+Z on a Mac), Ctrl+Shift+Z and Ctrl+Y. Text fields keep their own undo.
+
+### Fixed
+
+- Moving a section, across levels or within one, did not update the links, so the reading order did not follow the drop. Now the links that tied the section to its old place go, the sections it leaves are linked when they held it between them, and it is linked in between its new neighbours. A drop where the section already is changes nothing.
+- The place of a drop was counted in note order while the boxes are drawn in reading order, so a note whose two orders differ could get the section in the wrong place. It is now taken in reading order.
+- Promote and demote follow the reading order and move the links the same way.
+
+### Changed
+
+- The pointer is an arrow over the canvas and the boxes, and a hand only over a box's title, where it is picked up.
+
 ## 0.5.0
 
 ### Added

@@ -22,7 +22,7 @@
 // graph view. The text after | is the heading's title at the time of
 // writing, for people reading the note; the id is what counts.
 
-import { parseOutline } from './outline.js';
+import { parseOutline, moveSection, moveProblem } from './outline.js';
 import { flowOrder } from '../flow/order.js';
 
 const CALLOUT_START = /^>\s*\[!flow\][-+]?(.*)$/i;
@@ -178,36 +178,37 @@ function calloutInsertLine(read) {
 
 const linkText = (section) => `[[#^${section.blockId}|${section.text.replace(/[|\]]/g, ' ')}]]`;
 
-// Adds a link from the section whose heading is on `fromLine` to the one on
-// `toLine`: gives each a block id if it has none, and adds a line to the
-// flow callout, creating the callout if needed. Returns the new content.
-export function addLink(content, fromLine, toLine) {
-  if (fromLine === toLine) return content;
-  let read = readLinks(content);
+// Gives the section whose heading is on `line` a block id on the line below
+// it, unless it has one. Returns {content, blockId}.
+function giveBlockId(content, line) {
+  const read = readLinks(content);
+  const s = read.sections.find((x) => x.line === line);
+  if (!s) return { content, blockId: null };
+  if (s.blockId) return { content, blockId: s.blockId };
   const lines = [...read.lines];
-  const at = (line) => read.sections.find((s) => s.line === line);
-  const from = at(fromLine);
-  const to = at(toLine);
+  const blockId = newBlockId(read);
+  const idLines = [`^${blockId}`];
+  // Obsidian only takes the id when a blank line (or nothing) follows it.
+  const next = lines[s.line + 1];
+  if (next !== undefined && next.trim() !== '' && s.line + 1 < s.end) idLines.push('');
+  lines.splice(s.line + 1, 0, ...idLines);
+  return { content: lines.join('\n'), blockId };
+}
+
+// Adds a link between two headings that have block ids, unless it is there
+// already, creating the callout if needed.
+function linkBlocks(content, fromId, toId) {
+  if (!fromId || !toId || fromId === toId) return content;
+  const read = readLinks(content);
+  if (read.links.some((l) => l.from === fromId && l.to === toId)) return content;
+  const byBlock = new Map(read.sections.filter((s) => s.blockId).map((s) => [s.blockId, s]));
+  const from = byBlock.get(fromId);
+  const to = byBlock.get(toId);
   if (!from || !to) return content;
-  if (from.blockId && to.blockId && read.links.some((l) => l.from === from.blockId && l.to === to.blockId)) return content;
-
-  // Block ids first, bottom-up so earlier line numbers stay valid. Lines
-  // added above the callout move it down by as many.
-  const missing = [from, to].filter((s) => !s.blockId).sort((a, b) => b.line - a.line);
-  let calloutShift = 0;
-  for (const s of missing) {
-    s.blockId = newBlockId(read);
-    const next = lines[s.line + 1];
-    const idLines = [`^${s.blockId}`];
-    // Obsidian only takes the id when a blank line (or nothing) follows it.
-    if (next !== undefined && next.trim() !== '' && s.line + 1 < s.end) idLines.push('');
-    lines.splice(s.line + 1, 0, ...idLines);
-    if (read.callout && s.line < read.callout.start) calloutShift += idLines.length;
-  }
+  const lines = [...read.lines];
   const entry = `> - ${linkText(from)} -> ${linkText(to)}`;
-
   if (read.callout) {
-    lines.splice(read.callout.end + calloutShift, 0, entry);
+    lines.splice(read.callout.end, 0, entry);
     return lines.join('\n');
   }
   // A new callout, with a blank line on either side: without one after it,
@@ -218,6 +219,20 @@ export function addLink(content, fromLine, toLine) {
   if (lines[insertAt] === undefined || lines[insertAt].trim() !== '') block.push('');
   lines.splice(insertAt, 0, ...block);
   return lines.join('\n');
+}
+
+// Adds a link from the section whose heading is on `fromLine` to the one on
+// `toLine`: gives each a block id if it has none, and adds a line to the
+// flow callout, creating the callout if needed. Returns the new content.
+export function addLink(content, fromLine, toLine) {
+  if (fromLine === toLine) return content;
+  // The lower heading first, so the line of the upper one stays valid.
+  const lower = giveBlockId(content, Math.max(fromLine, toLine));
+  const upper = giveBlockId(lower.content, Math.min(fromLine, toLine));
+  if (!lower.blockId || !upper.blockId) return content;
+  const [fromId, toId] = fromLine > toLine ? [lower.blockId, upper.blockId] : [upper.blockId, lower.blockId];
+  // A link that is there already has both ids, so nothing was added.
+  return linkBlocks(upper.content, fromId, toId);
 }
 
 // Links every pair of neighbouring siblings in the order of the note, at
@@ -324,3 +339,160 @@ const trimBlock = (block) => {
   while (b.length && b[b.length - 1].trim() === '') b.pop();
   return b;
 };
+
+// ---- Moving sections in the flow ------------------------------------------
+
+const isUnder = (section, ancestor) => {
+  for (let s = section; s; s = s.parent) if (s === ancestor) return true;
+  return false;
+};
+
+const blockSection = (read, blockId) => read.sections.find((s) => s.blockId === blockId) ?? null;
+
+// Gives the section with id `sectionId` a block id. Returns {content, blockId}.
+function blockIdOf(content, sectionId) {
+  const s = parseOutline(content).sections.find((x) => x.id === sectionId);
+  return s ? giveBlockId(content, s.line) : { content, blockId: null };
+}
+
+// Sections in reading order, every section before its subsections.
+function inReadingOrder(read) {
+  const { order } = readingOrder(read);
+  const out = [];
+  const walk = (ids) => {
+    for (const id of ids ?? []) {
+      out.push(id);
+      walk(order.get(id));
+    }
+  };
+  walk(order.get(''));
+  return out;
+}
+
+// Moves sections, each with its subtree, under the section `parentId`
+// (null for the top level), one after another in reading order, the first
+// right after the child `afterId` (null: first of all). The links follow,
+// so the reading order is the one the move shows:
+//
+// - the links between a moved subtree and the rest of the note go;
+// - the two sections it leaves behind are linked to each other when those
+//   links held it between them;
+// - it is linked in between its new neighbours, and a link from one of them
+//   straight to the other goes.
+//
+// Ids are section ids of `content`. Returns {content, problem}; with a
+// problem, content is the note unchanged.
+export function moveInFlow(content, sectionIds, parentId, afterId) {
+  const read = readLinks(content);
+  const byId = new Map(read.sections.map((s) => [s.id, s]));
+  const chosen = sectionIds.map((id) => byId.get(id)).filter(Boolean);
+  // A section chosen with one of its parents moves with that parent.
+  const moving = chosen.filter((s) => !chosen.some((o) => o !== s && isUnder(s, o)));
+  const parent = parentId === null ? null : byId.get(parentId);
+  if (!moving.length || (parentId !== null && !parent)) return { content, problem: 'The sections to move are gone from the note.' };
+  if (parent && moving.some((s) => isUnder(parent, s))) return { content, problem: 'A section cannot move into itself.' };
+  const after = afterId === null ? null : byId.get(afterId);
+  if (afterId !== null && (!after || after.parent !== parent || moving.includes(after))) return { content, problem: 'The drop place is gone from the note.' };
+  const rank = new Map(inReadingOrder(read).map((id, i) => [id, i]));
+  moving.sort((a, b) => rank.get(a.id) - rank.get(b.id));
+
+  // Block ids stay with their headings while headings move and change
+  // level, so everything is followed by them from here on.
+  let text = content;
+  const idFor = (id) => {
+    const r = blockIdOf(text, id);
+    text = r.content;
+    return r.blockId;
+  };
+  const movingIds = moving.map((s) => idFor(s.id));
+  const parentBlock = parent ? idFor(parent.id) : null;
+  let afterBlock = after ? idFor(after.id) : null;
+  for (const blockId of movingIds) {
+    const r = moveOne(text, blockId, parentBlock, afterBlock);
+    if (r.problem) return { content, problem: r.problem };
+    text = r.content;
+    afterBlock = blockId;
+  }
+  return { content: text, problem: null };
+}
+
+// One section, by block id; see moveInFlow.
+function moveOne(content, blockId, parentBlock, afterBlock) {
+  let text = content;
+  let read = readLinks(text);
+  let section = blockSection(read, blockId);
+  let parent = parentBlock ? blockSection(read, parentBlock) : null;
+  if (!section || (parentBlock && !parent)) return { content, problem: 'The sections to move are gone from the note.' };
+  const problem = moveProblem(text, section.line, parent ? parent.line : null);
+  if (problem) return { content, problem };
+
+  // Out of its old place.
+  const byId = new Map(read.sections.map((s) => [s.id, s]));
+  const old = readingOrder(read).order.get(section.parent ? section.parent.id : '');
+  const k = old.indexOf(section.id);
+  const prev = k > 0 ? byId.get(old[k - 1]) : null;
+  const next = k + 1 < old.length ? byId.get(old[k + 1]) : null;
+  // Already in place: same parent, right after the same section.
+  const afterNow = afterBlock ? blockSection(read, afterBlock) : null;
+  if (section.parent === parent && prev === afterNow) return { content, problem: null };
+  const inside = (id) => isUnder(byId.get(id), section);
+  const crossing = sectionLinks(read).filter((l) => inside(l.source) !== inside(l.target));
+  const heldBetween = prev && next && crossing.some((l) =>
+    (isUnder(byId.get(l.source), prev) && inside(l.target)) || (inside(l.source) && isUnder(byId.get(l.target), next)));
+  for (const l of crossing) text = removeLink(text, byId.get(l.source).blockId, byId.get(l.target).blockId);
+  if (heldBetween) {
+    const p = blockIdOf(text, prev.id);
+    const n = blockIdOf(p.content, next.id);
+    text = linkBlocks(n.content, p.blockId, n.blockId);
+  }
+
+  // Into its new place in the note: right after the section it follows,
+  // or before the one it goes ahead of.
+  read = readLinks(text);
+  section = blockSection(read, blockId);
+  parent = parentBlock ? blockSection(read, parentBlock) : null;
+  const group = (readingOrder(read).order.get(parent ? parent.id : '') ?? []).filter((id) => id !== section.id);
+  const siblings = (parent ? parent.children : read.outline.roots).filter((c) => c !== section);
+  const after = afterBlock ? blockSection(read, afterBlock) : null;
+  const beforeId = after ? group[group.indexOf(after.id) + 1] : group[0];
+  const before = beforeId ? siblings.find((c) => c.id === beforeId) : null;
+  const index = after ? siblings.indexOf(after) + 1 : before ? siblings.indexOf(before) : 0;
+  let beforeBlock = null;
+  if (before) {
+    const r = blockIdOf(text, before.id);
+    text = r.content;
+    beforeBlock = r.blockId;
+  }
+  read = readLinks(text);
+  section = blockSection(read, blockId);
+  parent = parentBlock ? blockSection(read, parentBlock) : null;
+  text = moveSection(text, section.line, parent ? parent.line : null, index);
+
+  // Linked in between its new neighbours.
+  if (afterBlock && beforeBlock) text = removeLink(text, afterBlock, beforeBlock);
+  text = linkBlocks(text, afterBlock, blockId);
+  text = linkBlocks(text, blockId, beforeBlock);
+  return { content: text, problem: null };
+}
+
+// Where Promote puts a section: right after its parent, among the parent's
+// siblings. {parentId, afterId}, or null for a top-level section.
+export function promoteTarget(read, id) {
+  const s = read.sections.find((x) => x.id === id);
+  if (!s?.parent) return null;
+  return { parentId: s.parent.parent ? s.parent.parent.id : null, afterId: s.parent.id };
+}
+
+// Where Demote puts a section: last of the subsections of the section just
+// before it in reading order. Null when it is the first.
+export function demoteTarget(read, id) {
+  const s = read.sections.find((x) => x.id === id);
+  if (!s) return null;
+  const { order } = readingOrder(read);
+  const group = order.get(s.parent ? s.parent.id : '');
+  const k = group.indexOf(s.id);
+  if (k <= 0) return null;
+  const prev = group[k - 1];
+  const kids = order.get(prev) ?? [];
+  return { parentId: prev, afterId: kids.length ? kids[kids.length - 1] : null };
+}
