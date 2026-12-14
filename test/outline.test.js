@@ -111,52 +111,119 @@ test('text before the first heading and the frontmatter stay put', () => {
   assert.equal(shape(out), '## Reunion | ## Rain [### Street, ### Window] | ## Letter');
 });
 
-import { layoutOutline, dropTarget, BOX_WIDTH, BOX_HEIGHT, COLUMN_GAP, ROW_GAP } from '../src/outline/layout.js';
+import { layoutOutline, dropTarget, branchFor, DEFAULT_BOX } from '../src/outline/layout.js';
+
+const BOX_WIDTH = DEFAULT_BOX.width;
+const BOX_HEIGHT = DEFAULT_BOX.height;
+const COLUMN = BOX_WIDTH + 60;
+const ROW_GAP = 16;
 
 test('flat boxes: one column per heading level, reading order top to bottom', () => {
   const items = layoutOutline(parseOutline(NOTE).roots);
   const at = (id) => items.find((i) => i.id === id);
   assert.deepEqual(items.map((i) => i.id), ['Rain', 'Street', 'Window', 'Letter', 'Reunion']);
   assert.ok(items.every((i) => i.width === BOX_WIDTH && i.height === BOX_HEIGHT), 'no box holds another');
-  // Same level, same column.
-  assert.equal(at('Rain').absX, 0);
-  assert.equal(at('Letter').absX, 0);
-  assert.equal(at('Street').absX, BOX_WIDTH + COLUMN_GAP);
-  assert.equal(at('Window').absX, at('Street').absX);
-  // A section is level with its first subsection; the rest follow below.
-  assert.equal(at('Street').absY, at('Rain').absY);
-  assert.equal(at('Window').absY, at('Street').absY + BOX_HEIGHT + ROW_GAP);
-  assert.ok(at('Letter').absY > at('Window').absY + BOX_HEIGHT, 'the next chapter starts below the subtree');
-  const ys = items.map((i) => i.absY);
+  assert.equal(at('Rain').x, 0);
+  assert.equal(at('Letter').x, 0);
+  assert.equal(at('Street').x, COLUMN);
+  assert.equal(at('Window').x, at('Street').x);
+  assert.equal(at('Street').y, at('Rain').y);
+  assert.equal(at('Window').y, at('Street').y + BOX_HEIGHT + ROW_GAP);
+  assert.ok(at('Letter').y > at('Window').y + BOX_HEIGHT, 'the next chapter starts below the subtree');
+  const ys = items.map((i) => i.y);
   assert.deepEqual([...ys].sort((a, b) => a - b), ys);
 });
 
 test('columns follow heading levels, so a skipped level leaves its column empty', () => {
   const items = layoutOutline(parseOutline('## A\n#### Deep\n### B\n## C\n### D\n').roots);
-  const x = Object.fromEntries(items.map((i) => [i.id, i.absX]));
-  const col = BOX_WIDTH + COLUMN_GAP;
-  assert.deepEqual(x, { A: 0, Deep: 2 * col, B: col, C: 0, D: col });
+  const x = Object.fromEntries(items.map((i) => [i.id, i.x]));
+  assert.deepEqual(x, { A: 0, Deep: 2 * COLUMN, B: COLUMN, C: 0, D: COLUMN });
 });
 
-test('reading order from links decides the order top to bottom', () => {
+test('reading order from links decides the order along the flow', () => {
   const roots = parseOutline('## A\n## B\n## C\n').roots;
-  const items = layoutOutline(roots, new Map([['', ['C', 'A', 'B']]]));
+  const items = layoutOutline(roots, { order: new Map([['', ['C', 'A', 'B']]]) });
   assert.deepEqual(items.map((i) => i.id), ['C', 'A', 'B']);
 });
 
-test('drop target: column gives the level, height the place', () => {
+test('a section sits level with the start, middle or end of its subsections', () => {
+  const roots = parseOutline('## A\n### B\n### C\n### D\n').roots;
+  const y = (align) => Object.fromEntries(layoutOutline(roots, { align }).map((i) => [i.id, i.y]));
+  assert.equal(y('start').A, y('start').B);
+  assert.equal(y('center').A, y('center').C);
+  assert.equal(y('end').A, y('end').D);
+});
+
+test('every flow direction with each branch direction at a right angle to it', () => {
+  const roots = parseOutline(NOTE).roots;
+  const at = (items, id) => items.find((i) => i.id === id);
+  const up = layoutOutline(roots, { flow: 'up', branch: 'left' });
+  assert.ok(at(up, 'Letter').y < at(up, 'Rain').y, 'reading runs upward');
+  assert.ok(at(up, 'Street').x < at(up, 'Rain').x, 'subsections to the left');
+  const right = layoutOutline(roots, { flow: 'right', branch: 'down' });
+  assert.ok(at(right, 'Letter').x > at(right, 'Rain').x);
+  assert.ok(at(right, 'Street').y > at(right, 'Rain').y);
+  assert.equal(at(right, 'Street').x, at(right, 'Rain').x);
+  assert.equal(at(right, 'Street').y, at(right, 'Window').y, 'same level, same row');
+  // A branch direction along the flow is not possible; the default stands in.
+  assert.equal(branchFor('down', 'up'), 'right');
+  assert.equal(branchFor('left', 'right'), 'down');
+  assert.equal(branchFor('left', 'up'), 'up');
+});
+
+test('a collapsed section hides its subtree; a filter keeps only the visible ids', () => {
+  const roots = parseOutline(NOTE).roots;
+  const folded = layoutOutline(roots, { collapsed: new Set(['Rain']) });
+  assert.deepEqual(folded.map((i) => i.id), ['Rain', 'Letter', 'Reunion']);
+  assert.equal(folded[0].collapsed, true);
+  assert.equal(folded[0].hiddenCount, 2);
+  const some = layoutOutline(roots, { visible: new Set(['Rain', 'Window', 'Reunion']) });
+  assert.deepEqual(some.map((i) => i.id), ['Rain', 'Window', 'Reunion']);
+});
+
+test('drop target: column gives the level, place along the flow the position', () => {
   const items = layoutOutline(parseOutline(NOTE).roots);
   const at = (id) => items.find((i) => i.id === id);
-  const col1 = at('Street').absX + 5;
+  const col1 = at('Street').x + BOX_WIDTH / 2;
+  const col0 = BOX_WIDTH / 2;
   const window = at('Window');
-  // Below Window in the subsection column: Rain's last child.
-  assert.deepEqual(dropTarget(items, 'Letter', col1, window.absY + window.height + 2), { parentId: 'Rain', index: 2 });
-  // Above Street in that column, on Rain's row: Rain's first child.
-  assert.deepEqual(dropTarget(items, 'Letter', col1, at('Rain').absY + 2), { parentId: 'Rain', index: 0 });
-  // Far below everything in the first column: last chapter.
-  assert.deepEqual(dropTarget(items, 'Street', 5, 2000), { parentId: null, index: 3 });
-  // Between Rain's subtree and Letter, first column: chapter after Rain.
-  assert.deepEqual(dropTarget(items, 'Street', 5, at('Letter').absY - 2), { parentId: null, index: 1 });
-  // A section never goes under itself.
-  assert.deepEqual(dropTarget(items, 'Rain', col1, window.absY + 2).parentId, null);
+  assert.deepEqual(dropTarget(items, 'Letter', col1, window.y + window.height + 2), { parentId: 'Rain', index: 2 });
+  assert.deepEqual(dropTarget(items, 'Letter', col1, at('Rain').y + 2), { parentId: 'Rain', index: 0 });
+  assert.deepEqual(dropTarget(items, 'Street', col0, 2000), { parentId: null, index: 3 });
+  assert.deepEqual(dropTarget(items, 'Street', col0, at('Letter').y - 2), { parentId: null, index: 1 });
+  assert.deepEqual(dropTarget(items, 'Rain', col1, window.y + 2).parentId, null);
+  // Past the last chapter's column, below it: its last subsection.
+  assert.deepEqual(dropTarget(items, 'Street', col1, 2000), { parentId: 'Reunion', index: 0 });
+});
+
+test('drop target works the same in a turned layout', () => {
+  const options = { flow: 'left', branch: 'up' };
+  const items = layoutOutline(parseOutline(NOTE).roots, options);
+  const at = (id) => items.find((i) => i.id === id);
+  const center = (i) => [i.x + i.width / 2, i.y + i.height / 2];
+  // On Street itself, a column further on: Street's first subsection.
+  const [sx, sy] = center(at('Street'));
+  assert.deepEqual(dropTarget(items, 'Letter', sx, sy - (BOX_HEIGHT + 48), options), { parentId: 'Street', index: 0 });
+  // Rain's own column, level with Window, the far half of Rain's subtree:
+  // after Rain.
+  const [, ry] = center(at('Rain'));
+  const [wx] = center(at('Window'));
+  assert.deepEqual(dropTarget(items, 'Reunion', wx, ry, options), { parentId: null, index: 1 });
+});
+
+import { renameHeading, insertSection } from '../src/outline/outline.js';
+
+test('rename keeps the level and a block id at the end of the line', () => {
+  const out = renameHeading('## Rain ^of-k3x9\n\nIt rained.\n', 0, 'Storm');
+  assert.equal(out, '## Storm ^of-k3x9\n\nIt rained.\n');
+  assert.equal(renameHeading('## Rain\n', 0, ''), '## Rain\n');
+});
+
+test('insert a section as a child or a chapter, at the level of its siblings', () => {
+  const child = insertSection(NOTE, lineOf(NOTE, 'Rain'), 1, 'Fog');
+  assert.equal(shape(child), '## Rain [### Street, ### Fog, ### Window] | ## Letter | ## Reunion');
+  const last = insertSection(NOTE, lineOf(NOTE, 'Letter'), 0, 'PS');
+  assert.equal(shape(last), '## Rain [### Street, ### Window] | ## Letter [### PS] | ## Reunion');
+  const top = insertSection(NOTE, null, 3, 'End');
+  assert.ok(top.endsWith('They met.\n\n## End\n'));
 });

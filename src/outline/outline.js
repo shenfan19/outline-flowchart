@@ -212,3 +212,42 @@ export function demoteSection(content, line) {
   const t = demoteTarget(content, line);
   return t ? moveSection(content, line, t.parentLine, t.index) : content;
 }
+
+// Heading text that keeps the note's structure: one line, and not empty.
+export function headingProblem(text) {
+  if (!text.trim()) return 'Enter a title.';
+  if (/[\r\n]/.test(text)) return 'A heading is one line.';
+  return null;
+}
+
+// Gives the heading on `line` the text `text`, keeping its level and any
+// block id at the end of the line.
+export function renameHeading(content, line, text) {
+  const outline = parseOutline(content);
+  const section = findSection(outline, line);
+  if (!section || headingProblem(text)) return content;
+  const lines = [...outline.lines];
+  const old = lines[line];
+  const cr = old.endsWith('\r') ? '\r' : '';
+  const tail = /(\s\^[A-Za-z0-9-]+)\s*\r?$/.exec(old);
+  lines[line] = `${'#'.repeat(section.level)} ${text.trim()}${tail ? tail[1] : ''}${cr}`;
+  return lines.join('\n');
+}
+
+// Adds an empty section titled `text` as child number `index` of the
+// section on `parentLine`, or as top-level section number `index` when that
+// is null, at the level its new siblings use. Returns the new content, or
+// the old content when the level would pass 6.
+export function insertSection(content, parentLine, index, text) {
+  const outline = parseOutline(content);
+  const parent = parentLine === null ? null : findSection(outline, parentLine);
+  if ((parentLine !== null && !parent) || headingProblem(text)) return content;
+  const level = levelUnder(outline, parent, null);
+  if (level > MAX_LEVEL) return content;
+  const siblings = parent ? parent.children : outline.roots;
+  let at;
+  if (index < siblings.length) at = siblings[Math.max(0, index)].line;
+  else if (parent) at = parent.end;
+  else at = outline.lines.length;
+  return joinBlock([...outline.lines], at, [`${'#'.repeat(level)} ${text.trim()}`]);
+}

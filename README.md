@@ -6,16 +6,24 @@ Design the structure of a long piece with links, then write it in blocks. Outlin
 
 Open any note with **Outline Flowchart: Open current note as outline flowchart**, the blocks icon in the ribbon, or **Open as outline flowchart** in a note's context menu. The first time a note without a flow callout is opened, its sections are linked in the order of the note, so it opens as a flow; Undo removes those links. A note that already has a callout is never changed by opening it.
 
+- **Layout**: one box per heading, never one inside another. Structure branches off at a right angle to the reading flow: each heading level has its own column, so headings of the same level line up, and a section's subsections sit one column further on. Reading runs along the flow: a section's subsections follow one another, and the next section starts past the whole subtree. By default the flow runs down and subsections branch off to the right.
 - **Note order**: sections that no link orders yet, such as headings written later, are joined by dashed arrows in the order of the note. Right-click one to make it a real link.
-- **Link**: drag from a dot on a box and let go anywhere on another box. The first comes before the second. Chapters, subsections and subsections of different chapters can all be linked.
+- **Link**: drag from a dot on a box and let go anywhere on another box. The first comes before the second. Chapters, subsections and subsections of different chapters can all be linked. Click a box to highlight its links.
 - **Unlink**: right-click a link and choose **Delete link**, or select it and press Delete.
-- **Layout**: one box per heading, never one inside another. Each heading level has its own column, so headings of the same level line up, and subsections branch off to the right. Reading runs top to bottom: a section sits level with its first subsection, the others follow below it, and the next section starts below the whole subtree.
-- **Move a section**: drag its box to a column and a height. The column sets the heading level, the height sets the place in the note, and the section goes under the nearest box above it in a column further left. Its subsections come along, and the heading levels shift to fit.
-- **Promote and demote**: right-click a box.
+- **Move a section**: drag its box. The column it is dropped in sets the heading level and the place along the flow sets its place in the note; the outlined box is the section it will go under. Its subsections come along, and the heading levels shift to fit.
+- **Fold**: the − button on a box with subsections folds them away, and +N unfolds them. **Levels** in View folds the whole note to a number of levels. Folded sections are remembered per note.
+- **Right-click a box** to open, rename, add a subsection or a section after it, fold, promote or demote it.
 - **Open**: double-click a box to open the note in a side pane at that heading.
 - **Reorder** puts the sections of the note in reading order. **Export** writes the note in reading order to `<note>_export.md`, without the flow markup.
 - **Undo** and **Redo** step through your changes, unless the note was edited since.
-- **View**: reading-order numbers on the boxes, and the dashed note-order arrows.
+
+The controls sit in one dock that folds into a gear button and can be dragged anywhere on the canvas:
+
+- **View**: flow direction and branch direction, which is always at a right angle to the flow; where a section sits beside its subsections, level with the first, centered or level with the last; the line shape of tree lines and of links, Bezier, simple curve, rounded step, step or straight; folding to a number of levels; preview lines of each section's own text; reading-order numbers, word counts, level colors and note-order arrows.
+- **Filter**: keywords, comma-separated, matched in every heading and also in the body text when **Body text too** is ticked; tags found in the note, any of the ticked ones. Matches are highlighted and the rest dimmed, or with **Hide the rest** only the matches and the sections above them are shown. A link to a hidden section is drawn to the box it is folded or filtered into.
+- **Style**: font, title and text size, box width, line width, arrow size, and the colors of text, background, border, links and tree lines. An empty font or color follows the Obsidian theme.
+
+Word counts count each Chinese, Japanese or Korean character as one word.
 
 Links are written into a `[!flow]` callout near the top of the note as ordinary links, so they show up in backlinks and the graph view. A linked heading gets a block id such as `^of-7jvr` on the line below it, which Obsidian hides in reading view. Details are in [SYNTAX.md](SYNTAX.md).
 

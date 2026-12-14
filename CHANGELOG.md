@@ -1,5 +1,27 @@
 # Changelog
 
+## 0.3.0
+
+### Added
+
+- Fold and unfold the subsections of any box with its − and +N button, from its context menu, or the whole note to a number of levels with **Levels**. Folded sections are remembered per note.
+- Flow and branch directions: reading can run down, up, right or left, and subsections branch off at a right angle to it on either side.
+- **Align**: a section sits level with its first subsection, centered on its subsections, or level with its last.
+- Line shapes for tree lines and links, each on its own: Bezier, simple curve, rounded step, step or straight.
+- **Preview**: up to six lines of each section's own text under its title.
+- **Word counts** on the boxes, and the total for the note; each Chinese, Japanese or Korean character counts as one word.
+- **Filter**: keywords in the headings, and in the body text when asked; tags found in the note, as checkboxes; highlight the matches or hide the rest.
+- **Style**: font, title and text size, box width, line width, arrow size, and the colors of text, background, border, links and tree lines. Empty font and colors follow the theme.
+- Clicking a box highlights its links.
+- **Rename**, **Add subsection** and **Add section after** in a box's context menu.
+
+### Changed
+
+- The controls are one dock, as in Tasks Flowchart: it folds into a gear button, can be dragged anywhere, and holds the note's buttons and the View, Filter and Style cards. Where it is and whether it is open are remembered.
+- Arrows are larger by default, 16 pixels.
+- A link to a folded or filtered-out section is drawn, dotted, to the box it is shown in.
+- The view is fitted once the boxes are measured, so a note opens with everything in sight.
+
 ## 0.2.0
 
 ### Changed

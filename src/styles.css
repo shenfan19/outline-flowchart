@@ -18,3 +18,69 @@
   margin-top: 6px;
   color: var(--text-error);
 }
+
+/* Rows inside the control cards: a label and its control side by side. */
+.bf-row {
+  display: grid;
+  grid-template-columns: 78px 1fr;
+  align-items: center;
+  gap: 6px;
+}
+
+.bf-row select,
+.bf-row input[type='text'] {
+  width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
+}
+
+.bf-row__value {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.bf-row__value input[type='range'] {
+  flex: 1 1 0;
+  width: 0;
+  min-width: 0;
+}
+
+.bf-row__value input[type='number'] {
+  width: 56px;
+}
+
+.bf-row__num {
+  min-width: 26px;
+  text-align: right;
+  color: var(--text-muted);
+}
+
+.bf-check {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  cursor: pointer;
+}
+
+.bf-buttons {
+  display: flex;
+  gap: 6px;
+}
+
+.bf-buttons button {
+  flex: 1 1 0;
+}
+
+.bf-sep {
+  border: none;
+  border-top: 1px solid var(--background-modifier-border);
+  margin: 0;
+  opacity: 0.5;
+}
+
+.bf-hint {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: 11px;
+}
