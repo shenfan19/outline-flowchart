@@ -6,7 +6,7 @@ import { promptText } from './src/ui/prompt';
 import './src/styles.css';
 
 const VIEW_TYPE_OUTLINE_FLOWCHART = 'outline-flowchart-view';
-const FLOW_ICON = 'network';
+const FLOW_ICON = 'list-tree';
 const MARKDOWN_ICON = 'file-text';
 const SWITCH_TO_FLOW = 'Switch to outline flowchart';
 const SWITCH_TO_MARKDOWN = 'Switch to markdown';

@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.6.2
+
+### Changed
+
+- A new icon, a list with branches, for the ribbon, the tab, the switch button and the menus.
+
 ## 0.6.1
 
 ### Removed
