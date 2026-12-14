@@ -7,7 +7,6 @@
           <button class="mod-cta" title="Fit everything in the view" @click="overview">Overview</button>
           <button :disabled="!undoStack.length" title="Undo the last change to the note (Ctrl+Z, Cmd+Z on a Mac)" @click="undo">Undo</button>
           <button :disabled="!redoStack.length" title="Redo the change just undone (Ctrl+Shift+Z or Ctrl+Y)" @click="redo">Redo</button>
-          <button title="Put the sections of the note in reading order" @click="reorderNote">Reorder</button>
         </div>
       </RailCard>
       <ViewCard :view="view" :levels="levelCount" @change="onSettingsChange" @fold="foldTo" />
@@ -69,7 +68,7 @@ import {
   parseOutline, renameHeading, insertSection, headingProblem
 } from './outline/outline.js';
 import {
-  readLinks, sectionLinks, readingOrder, addLink, removeLink, refreshLinkTitles, reorderByFlow,
+  readLinks, sectionLinks, readingOrder, addLink, removeLink, refreshLinkTitles,
   linkInNoteOrder, moveInFlow, promoteTarget, demoteTarget
 } from './outline/links.js';
 import { layoutOutline, dropTarget, HANDLES } from './outline/layout.js';
@@ -656,13 +655,6 @@ const onEdgeContextMenu = ({ event, edge }) => {
     menu.addItem((item) => item.setTitle('Delete link').setIcon('trash').onClick(() => unlink(edge.source, edge.target)));
   }
   menu.showAtMouseEvent(event);
-};
-
-// Puts every group of sibling sections in the note in reading order.
-const reorderNote = async () => {
-  const before = content.value;
-  await edit((text) => reorderByFlow(text));
-  if (content.value === before) new Notice('The note is already in reading order.');
 };
 
 // Undo puts the note back as it was before the last change, and redo puts

@@ -1,7 +1,7 @@
 {
 	"id": "outline-flowchart",
 	"name": "Outline Flowchart",
-	"version": "0.6.0",
+	"version": "0.6.1",
 	"minAppVersion": "1.7.2",
 	"description": "Write documents as blocks on a flowchart.",
 	"author": "Fan Shen",

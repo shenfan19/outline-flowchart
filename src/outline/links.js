@@ -312,34 +312,6 @@ export function refreshLinkTitles(content) {
   return changed ? lines.join('\n') : content;
 }
 
-// The note with every group of sibling sections put in reading order. The
-// text before the first heading, including the callout, stays first; each
-// section keeps its own text above its subsections.
-export function reorderByFlow(content) {
-  const read = readLinks(content);
-  const { order } = readingOrder(read);
-  const { lines, outline } = read;
-  if (!outline.sections.length) return content;
-  const byId = new Map(outline.sections.map((s) => [s.id, s]));
-  const emit = (s, out) => {
-    const ownEnd = s.children.length ? s.children[0].line : s.end;
-    out.push(...trimBlock(lines.slice(s.line, ownEnd)), '');
-    for (const id of order.get(s.id) ?? []) emit(byId.get(id), out);
-  };
-  const out = trimBlock(lines.slice(0, outline.sections[0].line));
-  if (out.length) out.push('');
-  for (const id of order.get('')) emit(byId.get(id), out);
-  while (out.length && out[out.length - 1].trim() === '') out.pop();
-  const result = `${out.join('\n')}\n`;
-  return result === content || `${result}` === `${content}\n` ? content : result;
-}
-
-const trimBlock = (block) => {
-  const b = [...block];
-  while (b.length && b[b.length - 1].trim() === '') b.pop();
-  return b;
-};
-
 // ---- Moving sections in the flow ------------------------------------------
 
 const isUnder = (section, ancestor) => {

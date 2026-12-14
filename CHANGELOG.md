@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.6.1
+
+### Removed
+
+- **Reorder**. A move already puts the section in the note where it reads, so the note keeps to the reading order as you go.
+
 ## 0.6.0
 
 ### Added

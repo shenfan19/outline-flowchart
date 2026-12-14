@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  readLinks, sectionLinks, readingOrder, addLink, removeLink, refreshLinkTitles, reorderByFlow, linkInNoteOrder,
+  readLinks, sectionLinks, readingOrder, addLink, removeLink, refreshLinkTitles, linkInNoteOrder,
   moveInFlow, promoteTarget, demoteTarget
 } from '../src/outline/links.js';
 
@@ -86,20 +86,6 @@ test('link titles follow renamed headings', () => {
   let out = addLink(NOTE, line(NOTE, 'Rain'), line(NOTE, 'Letter'));
   out = out.replace('## Letter', '## The Letter');
   assert.match(refreshLinkTitles(out), /\|The Letter\]\]/);
-});
-
-test('reorder puts the note in reading order', () => {
-  let out = addLink(NOTE, line(NOTE, 'Reunion'), line(NOTE, 'Rain'));
-  out = addLink(out, line(out, 'Window'), line(out, 'Street'));
-  const reordered = reorderByFlow(out);
-  const heads = reordered.split('\n').filter((l) => /^#/.test(l));
-  assert.deepEqual(heads, ['# Novel', '## Letter', '## Reunion', '## Rain', '### Window', '### Street']);
-  assert.ok(reordered.includes('## Rain\n^'), 'ids travel with their headings');
-  assert.equal(reorderByFlow(reordered), reordered, 'reordering twice changes nothing');
-});
-
-test('without links, reorder changes nothing', () => {
-  assert.equal(reorderByFlow(NOTE), NOTE);
 });
 
 test('linking in note order chains siblings at every level and changes no order', () => {

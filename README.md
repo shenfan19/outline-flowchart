@@ -15,7 +15,6 @@ A note and its flowchart are two views of one note, switched in the same tab the
 - **Fold**: the − button on a box with subsections folds them away, and +N unfolds them. **Levels** in View folds the whole note to a number of levels. Folded sections are remembered per note.
 - **Right-click a box** to open, rename, add a subsection or a section after it, fold, promote or demote it. Promote and demote follow the reading order and move the links like a drag.
 - **Open**: double-click a box to open the note in a side pane at that heading.
-- **Reorder** puts the sections of the note in reading order.
 - **Undo** and **Redo** step through your changes, unless the note was edited since. Keys: Ctrl+Z (Cmd+Z on a Mac) undoes, Ctrl+Shift+Z or Ctrl+Y redoes, while the flowchart tab is active.
 
 The controls sit in one dock that folds into a gear button and can be dragged anywhere on the canvas:
@@ -30,7 +29,7 @@ Links are written into a `[!flow]` callout near the top of the note as ordinary 
 
 ## Your notes
 
-Outline Flowchart edits your notes directly. It adds a `[!flow]` callout and block ids when you link sections, the first time a note is opened, and it cuts and pastes whole sections when you move, promote, demote or reorder them. Undo reverts its changes while the view is open, and each change is checked against the note first, so newer text is never overwritten. Even so, keep your vault backed up or under version control, such as git or Obsidian Sync version history, before using it on notes that matter.
+Outline Flowchart edits your notes directly. It adds a `[!flow]` callout and block ids when you link sections, the first time a note is opened, and it cuts and pastes whole sections when you move, promote or demote them. Undo reverts its changes while the view is open, and each change is checked against the note first, so newer text is never overwritten. Even so, keep your vault backed up or under version control, such as git or Obsidian Sync version history, before using it on notes that matter.
 
 The plugin is provided as is, without warranty of any kind, as set out in the [MIT licence](LICENSE).
 
