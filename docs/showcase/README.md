@@ -9,7 +9,7 @@ Mara hears her own voice on the radio. Should that happen before she enters the 
 ## Try the edit
 
 1. With Outline Flowchart enabled, copy [the sample](sample.md) into your vault as **Letters from Fog Island.md**. Work on a copy because the plugin edits the note directly.
-2. Click the flowchart icon in the note header. You can also run **Outline Flowchart: Switch between markdown and flowchart** from the command palette. Opening a note without a flow callout adds reading-order links and block IDs.
+2. Click the flowchart icon in the note header. You can also run **Outline Flowchart: Switch between markdown and flowchart** from the command palette. Opening the note does not change it.
 3. In **View**, set **Align** to **Centered** and **Preview** to **1** to see a line from each scene. Gray branches group scenes by chapter. Purple arrows mark the reading order.
 4. Under **On the Island**, drag the title **The Radio** above **The Empty House**. The paragraph moves with its heading. Click **Undo** to compare the two sequences.
 
@@ -25,4 +25,4 @@ Click **−** on a chapter to fold its scenes. Click **+2** to bring them back. 
 
 Clear the filter and double-click a scene to open the note beside the chart at that heading.
 
-*Recorded with the Outline Flowchart 0.6.5 interface in a standalone preview using an in-memory note. The video includes synthetic English narration.*
+*The video mentions links and block IDs added on first opening; that applies to versions up to 0.6.6 only. Recorded with the Outline Flowchart 0.6.5 interface in a standalone preview using an in-memory note. The video includes synthetic English narration.*

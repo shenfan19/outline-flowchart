@@ -1,7 +1,7 @@
 <template>
-  <!-- Three groups: the boxes, the branches and the links. Branches are the
+  <!-- Three groups: the boxes, the branches and the arrows. Branches are the
        plain lines from a section to its subsections and show the structure;
-       links are the arrows that set the reading order. Each has its own
+       arrows show the reading order. Each has its own
        width and color. An empty font or color follows the Obsidian theme;
        ↺ puts one back to the theme. -->
   <RailCard title="Style">
@@ -28,11 +28,11 @@
 
     <hr class="bf-sep">
 
-    <div class="bf-group">Links</div>
-    <p class="bf-hint">Straight arrows that set the reading order.</p>
-    <StyleNumber :settings="settings" :item="{ key: 'linkWidth', label: 'Width', step: 0.5 }" @set="set" />
+    <div class="bf-group">Arrows</div>
+    <p class="bf-hint">From each section to the next one, in the order of the note.</p>
+    <StyleNumber :settings="settings" :item="{ key: 'arrowWidth', label: 'Width', step: 0.5 }" @set="set" />
     <StyleNumber :settings="settings" :item="{ key: 'arrowSize', label: 'Arrow size', step: 1 }" @set="set" />
-    <StyleColor :settings="settings" :item="{ key: 'linkColor', label: 'Color', fallback: '#333333' }" @set="set" />
+    <StyleColor :settings="settings" :item="{ key: 'arrowColor', label: 'Color', fallback: '#333333' }" @set="set" />
 
     <div class="bf-buttons">
       <button title="Every font, size, color and line back to its default" @click="set({ ...DEFAULT_STYLE }, true)">Reset style</button>

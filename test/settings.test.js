@@ -2,12 +2,12 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { loadView, loadStyle, DEFAULT_STYLE } from '../src/view/settings.ts';
 
-test('settings from 0.3.0 carry over to branches and links', () => {
+test('settings from 0.3.0 carry over to branches and arrows', () => {
   const style = loadStyle({ lineWidth: 2.5, treeColor: '#112233', linkColor: '#445566' }, { treeEdge: 'straight', linkEdge: 'step' });
   assert.equal(style.branchWidth, 2.5);
-  assert.equal(style.linkWidth, 2.5);
+  assert.equal(style.arrowWidth, 2.5);
   assert.equal(style.branchColor, '#112233');
-  assert.equal(style.linkColor, '#445566');
+  assert.equal(style.arrowColor, '#445566');
   assert.equal(style.branchShape, 'straight');
   assert.equal('linkEdge' in loadView({ linkEdge: 'step' }), false);
 });

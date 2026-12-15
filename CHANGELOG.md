@@ -1,5 +1,25 @@
 # Changelog
 
+## 0.7.0
+
+### Changed
+
+- Nothing is written to a note to show its flow. The arrows come from the order of the headings each time a note is opened, and opening a note never changes it.
+- The reading order is the order of the note. Dragging, promoting and demoting move the text, as before.
+- The Links settings under Style are now Arrows, and Note-order arrows under View is now Order arrows. Saved widths and colors carry over.
+
+### Added
+
+- The command **Remove links left by earlier versions** takes the `[!flow]` callout and the `^of-` block ids out of the current note. An id that this or another note links to stays.
+
+### Removed
+
+- Links drawn by hand between boxes, and the `[!flow]` callout they were kept in. Callouts already in notes are left in place and no longer read.
+
+### Fixed
+
+- Moving the last section of a note keeps the newline at the end of the note.
+
 ## 0.6.6
 
 ### Changed

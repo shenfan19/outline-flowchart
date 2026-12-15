@@ -5,7 +5,7 @@
 import { DIRECTIONS, ALIGNS, branchFor } from '../outline/layout.ts';
 import type { Direction, Align } from '../outline/layout.ts';
 
-// Shapes a branch line can take. Links are always straight.
+// Shapes a branch line can take. Arrows are always straight.
 export const BRANCH_SHAPES = [
   { value: 'default', label: 'Curve' },
   { value: 'smoothstep', label: 'Step' },
@@ -20,7 +20,7 @@ export interface ViewSettings {
   branch: Direction;
   align: Align;
   showNumbers: boolean;
-  showImplied: boolean;
+  showArrows: boolean;
   showWords: boolean;
   previewLines: number;
   levelColors: boolean;
@@ -37,8 +37,8 @@ export interface StyleSettings {
   branchShape: string;
   branchWidth: number;
   branchColor: string;
-  linkWidth: number;
-  linkColor: string;
+  arrowWidth: number;
+  arrowColor: string;
   arrowSize: number;
 }
 
@@ -50,7 +50,7 @@ export const DEFAULT_VIEW: ViewSettings = {
   branch: 'right',
   align: 'start',
   showNumbers: true,
-  showImplied: true,
+  showArrows: true,
   showWords: false,
   previewLines: 0,
   levelColors: true
@@ -58,8 +58,7 @@ export const DEFAULT_VIEW: ViewSettings = {
 
 // An empty color or font follows the Obsidian theme. Two kinds of line,
 // set apart: branches, from a section to its subsections, show the
-// structure; links, arrows written in the flow callout, set the reading
-// order.
+// structure; arrows, from each section to the next, show the reading order.
 export const DEFAULT_STYLE: StyleSettings = {
   fontFamily: '',
   fontSize: 13,
@@ -71,8 +70,8 @@ export const DEFAULT_STYLE: StyleSettings = {
   branchShape: 'smoothstep',
   branchWidth: 1.5,
   branchColor: '',
-  linkWidth: 1.5,
-  linkColor: '',
+  arrowWidth: 1.5,
+  arrowColor: '',
   arrowSize: 16
 };
 
@@ -81,7 +80,7 @@ export const LIMITS: Record<string, [number, number]> = {
   previewSize: [8, 24],
   boxWidth: [120, 480],
   branchWidth: [0.5, 6],
-  linkWidth: [0.5, 6],
+  arrowWidth: [0.5, 6],
   arrowSize: [6, 40],
   previewLines: [0, 6]
 };
@@ -116,11 +115,14 @@ export function loadView(saved?: Saved): ViewSettings {
 
 // Settings saved by 0.3.0 had one line width for both kinds of line, the
 // branch shape in the view, and named branches tree lines; those saved
-// before 0.6.5 can name a shape since folded into another.
+// before 0.6.5 can name a shape since folded into another; those saved
+// before 0.7 named arrows links.
 const fromOlder = (style: Saved, view: Saved): Saved => {
   const out: Record<string, unknown> = {
-    ...(style?.lineWidth !== undefined && { branchWidth: style.lineWidth, linkWidth: style.lineWidth }),
+    ...(style?.lineWidth !== undefined && { branchWidth: style.lineWidth, arrowWidth: style.lineWidth }),
     ...(style?.treeColor !== undefined && { branchColor: style.treeColor }),
+    ...(style?.linkWidth !== undefined && { arrowWidth: style.linkWidth }),
+    ...(style?.linkColor !== undefined && { arrowColor: style.linkColor }),
     ...(view?.treeEdge !== undefined && { branchShape: view.treeEdge }),
     ...style
   };

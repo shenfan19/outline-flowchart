@@ -42,7 +42,7 @@
     </div>
     <label class="bf-check">
       <input type="checkbox" :checked="view.showNumbers" @change="set({ showNumbers: $event.target.checked })">
-      Reading-order numbers
+      Section numbers
     </label>
     <label class="bf-check" title="Word count of each section's own text; CJK characters count one each">
       <input type="checkbox" :checked="view.showWords" @change="set({ showWords: $event.target.checked })">
@@ -52,9 +52,9 @@
       <input type="checkbox" :checked="view.levelColors" @change="set({ levelColors: $event.target.checked })">
       Level colors
     </label>
-    <label class="bf-check" title="Dashed arrows between neighbouring sections that no link orders yet, in the order of the note">
-      <input type="checkbox" :checked="view.showImplied" @change="set({ showImplied: $event.target.checked })">
-      Note-order arrows
+    <label class="bf-check" title="Arrows from each section to the next one, in the order of the note">
+      <input type="checkbox" :checked="view.showArrows" @change="set({ showArrows: $event.target.checked })">
+      Order arrows
     </label>
   </RailCard>
 </template>

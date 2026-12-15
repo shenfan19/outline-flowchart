@@ -19,7 +19,7 @@ export interface Heading {
 }
 
 // One heading and everything under it. [line, end) is its range of lines,
-// children included. blockId and idLine are filled in by readLinks.
+// children included.
 export interface Section {
   id: string;
   level: number;
@@ -29,8 +29,6 @@ export interface Section {
   parent: Section | null;
   children: Section[];
   depth: number;
-  blockId: string | null;
-  idLine: number | null;
 }
 
 export interface Outline {
@@ -41,6 +39,23 @@ export interface Outline {
   roots: Section[];
   sections: Section[];
   headings: Heading[];
+}
+
+// Which lines belong to a fenced code block, its fences included.
+export function codeLines(lines: string[], from = 0): boolean[] {
+  const out = lines.map(() => false);
+  let fence: string | null = null;
+  for (let i = from; i < lines.length; i++) {
+    const line = lines[i].replace(/\r$/, '');
+    const f = FENCE.exec(line);
+    out[i] = fence !== null || f !== null;
+    if (fence) {
+      if (f && f[1][0] === fence[0] && f[1].length >= fence.length && line.trim() === f[1]) fence = null;
+    } else if (f) {
+      fence = f[1];
+    }
+  }
+  return out;
 }
 
 // {lines, bodyStart, title, baseLevel, roots, sections}
@@ -66,18 +81,10 @@ export function parseOutline(content: string): Outline {
   }
 
   const headings: Heading[] = [];
-  let fence: string | null = null;
+  const code = codeLines(lines, bodyStart);
   for (let i = bodyStart; i < lines.length; i++) {
+    if (code[i]) continue;
     const line = lines[i].replace(/\r$/, '');
-    const f = FENCE.exec(line);
-    if (fence) {
-      if (f && f[1][0] === fence[0] && f[1].length >= fence.length && line.trim() === f[1]) fence = null;
-      continue;
-    }
-    if (f) {
-      fence = f[1];
-      continue;
-    }
     const h = HEADING.exec(line);
     if (h) headings.push({ level: h[1].length, text: h[2].trim(), line: i });
   }
@@ -101,7 +108,7 @@ export function parseOutline(content: string): Outline {
         break;
       }
     }
-    return { id: n > 1 ? `${h.text}#${n}` : h.text, level: h.level, text: h.text, line: h.line, end, parent: null, children: [], depth: 0, blockId: null, idLine: null };
+    return { id: n > 1 ? `${h.text}#${n}` : h.text, level: h.level, text: h.text, line: h.line, end, parent: null, children: [], depth: 0 };
   });
 
   const roots: Section[] = [];
@@ -120,7 +127,8 @@ export function parseOutline(content: string): Outline {
 
 const findSection = (outline: Outline, line: number) => outline.sections.find((s) => s.line === line) ?? null;
 
-const isInside = (section: Section, maybeAncestor: Section) => {
+// Whether `section` is `maybeAncestor` or anywhere under it.
+export const isInside = (section: Section, maybeAncestor: Section): boolean => {
   for (let s: Section | null = section; s; s = s.parent) if (s === maybeAncestor) return true;
   return false;
 };
@@ -131,64 +139,96 @@ const deepestLevel = (s: Section): number => Math.max(s.level, ...s.children.map
 // Level a section gets when it becomes a child of `parent`, or a top-level
 // section when `parent` is null: the level its new siblings already use, or
 // one below the parent when it has none yet.
-function levelUnder(outline: Outline, parent: Section | null, except: Section | null) {
-  const siblings = (parent ? parent.children : outline.roots).filter((c) => c !== except);
+function levelUnder(outline: Outline, parent: Section | null, except: Section[] = []) {
+  const siblings = (parent ? parent.children : outline.roots).filter((c) => !except.includes(c));
   if (siblings.length) return siblings[0].level;
   return parent ? parent.level + 1 : outline.baseLevel;
 }
 
-// Why a move cannot be done, or null when it can.
-export function moveProblem(content: string, fromLine: number, toParentLine: number | null): string | null {
-  const outline = parseOutline(content);
-  const section = findSection(outline, fromLine);
-  if (!section) return 'No heading on that line.';
-  const parent = toParentLine === null ? null : findSection(outline, toParentLine);
-  if (toParentLine !== null && !parent) return 'No heading at the drop target.';
-  if (parent && isInside(parent, section)) return 'A section cannot move into itself.';
-  const delta = levelUnder(outline, parent, section) - section.level;
-  if (deepestLevel(section) + delta > MAX_LEVEL) return 'Markdown has no heading level below 6.';
-  return null;
+// The note after a move, or unchanged with the reason it could not be done.
+export interface MoveResult {
+  content: string;
+  problem: string | null;
 }
 
-// Moves the section whose heading is on `fromLine`, with its whole subtree,
-// to be child number `index` of the section whose heading is on
-// `toParentLine`, or top-level section number `index` when that is null.
-// `index` counts the new siblings without the moved section itself. Returns
-// the new content, or the old content unchanged when the move is not
-// possible (see moveProblem).
-export function moveSection(content: string, fromLine: number, toParentLine: number | null, index: number): string {
-  if (moveProblem(content, fromLine, toParentLine)) return content;
+// Where sections land: under `parentId` (null for the top level), right
+// after its child `afterId` (null: first of all).
+export interface MoveTarget {
+  parentId: string | null;
+  afterId: string | null;
+}
+
+// The sections that move when `ids` are picked, in the order of the note.
+// One picked along with a section above it moves inside that one.
+export function movingSections(outline: Outline, ids: string[]): Section[] {
+  const picked = outline.sections.filter((s) => ids.includes(s.id));
+  return picked.filter((s) => !picked.some((o) => o !== s && isInside(s, o)));
+}
+
+const GONE = 'The sections to move are gone from the note.';
+
+// Moves sections, each with its whole subtree, to one place, one after
+// another in the order of the note. Their heading levels shift to the level
+// used there. Ids are section ids of `content`.
+export function moveSections(content: string, ids: string[], target: MoveTarget): MoveResult {
   const outline = parseOutline(content);
   const { lines } = outline;
-  const section = findSection(outline, fromLine);
-  if (!section) return content;
-  const parent = toParentLine === null ? null : findSection(outline, toParentLine);
-  const delta = levelUnder(outline, parent, section) - section.level;
+  const refuse = (problem: string): MoveResult => ({ content, problem });
+  const find = (id: string | null) => (id === null ? null : outline.sections.find((s) => s.id === id) ?? null);
 
-  // The moved block, with every heading in it shifted by `delta`.
+  const moving = movingSections(outline, ids);
+  const parent = find(target.parentId);
+  const after = find(target.afterId);
+  if (!moving.length || (target.parentId !== null && !parent)) return refuse(GONE);
+  if (parent && moving.some((s) => isInside(parent, s))) return refuse('A section cannot move into itself.');
+  if (target.afterId !== null && (!after || after.parent !== parent || moving.includes(after))) return refuse('The drop place is gone from the note.');
+
+  const level = levelUnder(outline, parent, moving);
+  if (moving.some((s) => deepestLevel(s) + level - s.level > MAX_LEVEL)) return refuse('Markdown has no heading level below 6.');
+
+  // Where they go, as a line number in the original text.
+  const siblings = (parent ? parent.children : outline.roots).filter((s) => !moving.includes(s));
+  const at = after ? after.end : siblings[0]?.line ?? parent?.end ?? moving[0].line;
+
+  // Dropped where they already are.
+  const last = moving[moving.length - 1];
+  const together = moving.every((s, i) => s.level === level && (i === 0 || moving[i - 1].end === s.line));
+  if (together && at >= moving[0].line && at <= last.end) return { content, problem: null };
+
+  // Every moved block, with the headings in it shifted.
   const headingLines = new Set(outline.headings.map((h) => h.line));
-  const block = lines.slice(section.line, section.end).map((text, i) => {
-    if (!delta || !headingLines.has(section.line + i)) return text;
-    return text.replace(/^#{1,6}/, (hashes) => '#'.repeat(hashes.length + delta));
-  });
-
-  // Where it goes, as a line number in the original text: before the new
-  // next sibling, or at the end of the parent (the end of the note for a
-  // top-level move).
-  const siblings = (parent ? parent.children : outline.roots).filter((c) => c !== section);
-  let at: number;
-  if (index < siblings.length) at = siblings[Math.max(0, index)].line;
-  else if (parent) at = parent.end;
-  else at = lines.length;
-  if (at >= section.line && at <= section.end) {
-    // Dropped where it already is.
-    if (!delta) return content;
-    at = section.line;
+  const block: string[] = [];
+  for (const s of moving) {
+    if (block.length) block.push('');
+    const own = lines.slice(s.line, s.end).map((text, i) => (headingLines.has(s.line + i)
+      ? text.replace(/^#{1,6}/, (hashes) => '#'.repeat(hashes.length + level - s.level))
+      : text));
+    while (own[own.length - 1].trim() === '') own.pop();
+    block.push(...own);
   }
 
-  const rest = [...lines.slice(0, section.line), ...lines.slice(section.end)];
-  const insertAt = at > section.line ? at - (section.end - section.line) : at;
-  return joinBlock(rest, insertAt, block);
+  const isMoved = (i: number) => moving.some((s) => i >= s.line && i < s.end);
+  const before = lines.slice(0, at).filter((_, i) => !isMoved(i));
+  const rest = lines.filter((_, i) => !isMoved(i));
+  const moved = joinBlock(rest, before.length, block);
+  // The last section may have taken the newline at the end with it.
+  return { content: content.endsWith('\n') && !moved.endsWith('\n') ? `${moved}\n` : moved, problem: null };
+}
+
+// Where Promote puts a section: right after its parent, among the parent's
+// siblings. Null for a top-level section.
+export function promoteTarget(section: Section): MoveTarget | null {
+  const { parent } = section;
+  return parent ? { parentId: parent.parent?.id ?? null, afterId: parent.id } : null;
+}
+
+// Where Demote puts a section: last of the subsections of the sibling just
+// before it. Null when it is the first.
+export function demoteTarget(outline: Outline, section: Section): MoveTarget | null {
+  const siblings = section.parent ? section.parent.children : outline.roots;
+  const prev = siblings[siblings.indexOf(section) - 1];
+  if (!prev) return null;
+  return { parentId: prev.id, afterId: prev.children[prev.children.length - 1]?.id ?? null };
 }
 
 // Inserts `block` at `at`, keeping one blank line between it and the text
@@ -239,7 +279,7 @@ export function insertSection(content: string, parentLine: number | null, index:
   const outline = parseOutline(content);
   const parent = parentLine === null ? null : findSection(outline, parentLine);
   if ((parentLine !== null && !parent) || headingProblem(text)) return content;
-  const level = levelUnder(outline, parent, null);
+  const level = levelUnder(outline, parent);
   if (level > MAX_LEVEL) return content;
   const siblings = parent ? parent.children : outline.roots;
   let at;

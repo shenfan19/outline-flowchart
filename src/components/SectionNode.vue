@@ -1,6 +1,6 @@
 <template>
   <!-- One heading, as one box; its subheadings are boxes of their own,
-       never inside it. The title row carries the reading-order number, the
+       never inside it. The title row carries its number among its siblings, the
        word count and, for a section with subsections, the fold button.
        Below it, when Preview is on, the first lines of the section's own
        text. -->
@@ -10,20 +10,19 @@
     :style="data.hue !== null ? { '--bf-hue': data.hue } : null"
     :title="`${'#'.repeat(data.level)} ${data.text}`"
   >
-    <!-- A source and a target handle on each side, stacked, as in Tasks
-         Flowchart: a link can leave or arrive on whichever side faces the
-         other box. Only the source dot is shown. -->
-    <Handle type="target" :position="Position.Top" id="top-target" class="bf-handle bf-handle--hidden" />
+    <!-- Where lines leave and arrive, one of each on every side: Vue Flow
+         needs them, and they are never shown. -->
+    <Handle type="target" :position="Position.Top" id="top-target" class="bf-handle" />
     <Handle type="source" :position="Position.Top" id="top-source" class="bf-handle" />
-    <Handle type="target" :position="Position.Right" id="right-target" class="bf-handle bf-handle--hidden" />
+    <Handle type="target" :position="Position.Right" id="right-target" class="bf-handle" />
     <Handle type="source" :position="Position.Right" id="right-source" class="bf-handle" />
-    <Handle type="target" :position="Position.Bottom" id="bottom-target" class="bf-handle bf-handle--hidden" />
+    <Handle type="target" :position="Position.Bottom" id="bottom-target" class="bf-handle" />
     <Handle type="source" :position="Position.Bottom" id="bottom-source" class="bf-handle" />
-    <Handle type="target" :position="Position.Left" id="left-target" class="bf-handle bf-handle--hidden" />
+    <Handle type="target" :position="Position.Left" id="left-target" class="bf-handle" />
     <Handle type="source" :position="Position.Left" id="left-source" class="bf-handle" />
 
     <div class="bf-sec__title">
-      <span v-if="data.rank" class="bf-sec__badge" title="Place in reading order among its siblings">{{ data.rank }}</span>
+      <span v-if="data.rank" class="bf-sec__badge" title="Place among the sections beside it">{{ data.rank }}</span>
       <span class="bf-sec__text">{{ data.text }}</span>
       <span v-if="data.words !== null" class="bf-sec__words" title="Words in this section's own text">{{ data.words }}</span>
       <button
@@ -158,13 +157,6 @@ defineProps({
 }
 
 .bf-handle {
-  width: 8px;
-  height: 8px;
-  background: hsl(var(--bf-hue, 215) 60% 50%);
-  border: 1px solid var(--background-primary, #fff);
-}
-
-.bf-handle--hidden {
   opacity: 0;
   pointer-events: none;
 }

@@ -1,8 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  parseOutline, moveSection, moveProblem
+  parseOutline, moveSections, promoteTarget, demoteTarget
 } from '../src/outline/outline.ts';
+import { groupsOf, groupsAfterMove, arrowsOf } from '../src/outline/order.ts';
 
 const NOTE = `---
 tags: x
@@ -56,41 +57,85 @@ test('two H1s are both sections, and duplicate titles get distinct ids', () => {
   assert.deepEqual(o.sections.map((s) => s.id), ['A', 'x', 'B', 'x#2']);
 });
 
+const move = (content, ids, parentId, afterId) => {
+  const r = moveSections(content, ids, { parentId, afterId });
+  assert.equal(r.problem, null);
+  return r.content;
+};
+
 test('moves a section into another one, shifting its level', () => {
-  const out = moveSection(NOTE, lineOf(NOTE, 'Letter'), lineOf(NOTE, 'Rain'), 1);
+  const out = move(NOTE, ['Letter'], 'Rain', 'Street');
   assert.equal(shape(out), '## Rain [### Street, ### Letter, ### Window] | ## Reunion');
   assert.ok(out.includes('### Letter\n\nA letter came.\n\n### Window'));
   assert.ok(out.includes('## not a heading'), 'headings inside code are left alone');
   assert.ok(out.endsWith('They met.\n'));
 });
 
-test('moves a subtree out to the top level, keeping its shape', () => {
-  const out = moveSection(NOTE, lineOf(NOTE, 'Rain'), null, 3);
+test('moves a subtree to the end, keeping its shape', () => {
+  const out = move(NOTE, ['Rain'], null, 'Reunion');
   assert.equal(shape(out), '## Letter | ## Reunion | ## Rain [### Street, ### Window]');
   assert.ok(out.endsWith('## not a heading\n```\n'));
 });
 
 test('reorders siblings, and dropping in place changes nothing', () => {
-  const street = lineOf(NOTE, 'Street');
-  const rain = lineOf(NOTE, 'Rain');
-  assert.equal(shape(moveSection(NOTE, street, rain, 1)), '## Rain [### Window, ### Street] | ## Letter | ## Reunion');
-  assert.equal(moveSection(NOTE, street, rain, 0), NOTE);
-  assert.equal(moveSection(NOTE, lineOf(NOTE, 'Reunion'), null, 2), NOTE);
+  assert.equal(shape(move(NOTE, ['Street'], 'Rain', 'Window')), '## Rain [### Window, ### Street] | ## Letter | ## Reunion');
+  assert.equal(move(NOTE, ['Street'], 'Rain', null), NOTE);
+  assert.equal(move(NOTE, ['Reunion'], null, 'Letter'), NOTE);
+  assert.equal(move(NOTE, ['Letter', 'Reunion'], null, 'Rain'), NOTE);
+});
+
+test('a move writes nothing but the moved text', () => {
+  const sorted = (t) => t.split('\n').filter((l) => l.trim()).sort();
+  assert.deepEqual(sorted(move(NOTE, ['Reunion'], null, null)), sorted(NOTE));
+});
+
+test('several sections move together, in the order of the note', () => {
+  assert.equal(shape(move(NOTE, ['Reunion', 'Letter'], 'Rain', null)), '## Rain [### Letter, ### Reunion, ### Street, ### Window]');
+  // A subsection picked along with its parent moves inside it.
+  assert.equal(shape(move(NOTE, ['Rain', 'Street'], null, 'Reunion')), '## Letter | ## Reunion | ## Rain [### Street, ### Window]');
+  // From different places, around the place they go to.
+  assert.equal(shape(move(NOTE, ['Street', 'Reunion'], null, 'Rain')), '## Rain [### Window] | ## Street | ## Reunion | ## Letter');
+  // All the subsections of a section, back into it.
+  assert.equal(move(NOTE, ['Street', 'Window'], 'Rain', null), NOTE);
+});
+
+test('headings with the same text are told apart', () => {
+  const out = move('## A\n### x\none\n## B\n### x\ntwo\n', ['x', 'x#2'], null, null);
+  assert.equal(out, '## x\none\n\n## x\ntwo\n\n## A\n## B\n');
 });
 
 test('refuses moves into itself or below level 6', () => {
-  const rain = lineOf(NOTE, 'Rain');
-  assert.match(moveProblem(NOTE, rain, lineOf(NOTE, 'Street')), /itself/);
-  assert.equal(moveSection(NOTE, rain, lineOf(NOTE, 'Street'), 0), NOTE);
+  const into = moveSections(NOTE, ['Rain'], { parentId: 'Street', afterId: null });
+  assert.match(into.problem, /itself/);
+  assert.equal(into.content, NOTE);
   const deep = '## a\n### b\n#### c\n##### d\n###### e\n## f\n';
-  const at = (t) => deep.split('\n').indexOf(t);
-  assert.match(moveProblem(deep, at('## f'), at('###### e')), /level/);
+  assert.match(moveSections(deep, ['f'], { parentId: 'e', afterId: null }).problem, /level/);
 });
 
 test('text before the first heading and the frontmatter stay put', () => {
-  const out = moveSection(NOTE, lineOf(NOTE, 'Reunion'), null, 0);
+  const out = move(NOTE, ['Reunion'], null, null);
   assert.ok(out.startsWith('---\ntags: x\n---\n# My Novel\n\nIntro text.\n\n## Reunion\n\nThey met.\n\n## Rain'));
   assert.equal(shape(out), '## Reunion | ## Rain [### Street, ### Window] | ## Letter');
+});
+
+test('promote goes after the parent, demote under the sibling before', () => {
+  const o = parseOutline(NOTE);
+  const at = (id) => o.sections.find((s) => s.id === id);
+  assert.deepEqual(promoteTarget(at('Street')), { parentId: null, afterId: 'Rain' });
+  assert.equal(promoteTarget(at('Rain')), null);
+  assert.deepEqual(demoteTarget(o, at('Letter')), { parentId: 'Rain', afterId: 'Window' });
+  assert.deepEqual(demoteTarget(o, at('Reunion')), { parentId: 'Letter', afterId: null });
+  assert.equal(demoteTarget(o, at('Rain')), null);
+});
+
+test('arrows join neighbours under one parent, as they are and after a move', () => {
+  const o = parseOutline(NOTE);
+  const names = (arrows) => arrows.map((a) => `${a.source}>${a.target}`);
+  assert.deepEqual(names(arrowsOf(groupsOf(o))), ['Rain>Letter', 'Letter>Reunion', 'Street>Window']);
+  assert.deepEqual(names(arrowsOf(groupsOf(o), (id) => id !== 'Letter')), ['Rain>Reunion', 'Street>Window']);
+  const groups = groupsAfterMove(o, ['Letter'], { parentId: 'Rain', afterId: 'Street' });
+  assert.deepEqual(names(arrowsOf(groups)), ['Rain>Reunion', 'Street>Letter', 'Letter>Window']);
+  assert.deepEqual(groups, groupsOf(parseOutline(move(NOTE, ['Letter'], 'Rain', 'Street'))));
 });
 
 import { layoutOutline, dropTarget, branchFor, DEFAULT_BOX } from '../src/outline/layout.ts';
@@ -120,12 +165,6 @@ test('columns follow heading levels, so a skipped level leaves its column empty'
   const items = layoutOutline(parseOutline('## A\n#### Deep\n### B\n## C\n### D\n').roots);
   const x = Object.fromEntries(items.map((i) => [i.id, i.x]));
   assert.deepEqual(x, { A: 0, Deep: 2 * COLUMN, B: COLUMN, C: 0, D: COLUMN });
-});
-
-test('reading order from links decides the order along the flow', () => {
-  const roots = parseOutline('## A\n## B\n## C\n').roots;
-  const items = layoutOutline(roots, { order: new Map([['', ['C', 'A', 'B']]]) });
-  assert.deepEqual(items.map((i) => i.id), ['C', 'A', 'B']);
 });
 
 test('a section sits level with the start, middle or end of its subsections', () => {
@@ -178,11 +217,10 @@ test('drop target: column gives the level, place along the flow the position', (
   assert.deepEqual(dropTarget(items, 'Street', col1, 2000), { parentId: 'Reunion', index: 0, afterId: null });
   // Several boxes: none of them counts as a place to drop.
   assert.deepEqual(dropTarget(items, ['Letter', 'Street'], col0, 2000), { parentId: null, index: 2, afterId: 'Reunion' });
-  // A folded section takes the drop at the end of its children, in reading order.
+  // A folded section takes the drop at the end of its children.
   const folded = layoutOutline(parseOutline(NOTE).roots, { collapsed: new Set(['Rain']) });
   const rain = folded.find((i) => i.id === 'Rain');
-  const order = new Map([['Rain', ['Window', 'Street']]]);
-  assert.deepEqual(dropTarget(folded, 'Letter', col1, rain.y + 2, { order }), { parentId: 'Rain', index: 2, afterId: 'Street' });
+  assert.deepEqual(dropTarget(folded, 'Letter', col1, rain.y + 2), { parentId: 'Rain', index: 2, afterId: 'Window' });
 });
 
 test('drop target works the same in a turned layout', () => {

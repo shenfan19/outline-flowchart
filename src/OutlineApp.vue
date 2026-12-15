@@ -2,7 +2,7 @@
   <div class="bf-root" :style="rootStyle">
     <RailDock :state="dock" @overview="overview" @change="saveSettings">
       <RailCard :title="noteName" :collapsible="false">
-        <div class="bf-stats">{{ sectionCount }} headings · {{ links.length }} links · {{ totalWords }} words</div>
+        <div class="bf-stats">{{ sectionCount }} headings · {{ totalWords }} words</div>
         <div class="bf-buttons">
           <button class="mod-cta" title="Fit everything in the view" @click="overview">Overview</button>
           <button :disabled="!undoStack.length" title="Undo the last change to the note (Ctrl+Z, Cmd+Z on a Mac)" @click="undo">Undo</button>
@@ -16,7 +16,7 @@
 
     <div v-if="error" class="bf-message bf-message--error">{{ error }}</div>
     <div v-else-if="loaded && sectionCount === 0" class="bf-message">
-      This note has no headings yet. Each heading becomes a box here, and headings under it branch off beside it. Drag from the dot on a box to another box to say which comes first.
+      This note has no headings yet. Each heading becomes a box here, and headings under it branch off beside it. Drag a box to move its section.
     </div>
     <div v-else-if="filterActive && filtered.matched.size === 0" class="bf-message">
       No section matches the filter.
@@ -27,7 +27,8 @@
       :edges="edges"
       :node-types="NODE_TYPES"
       :zoom-on-double-click="false"
-      :delete-key-code="['Backspace', 'Delete']"
+      :delete-key-code="null"
+      :nodes-connectable="false"
       :min-zoom="0.1"
       class="bf-canvas"
       @nodes-initialized="onNodesInitialized"
@@ -39,11 +40,6 @@
       @pane-click="selectedId = null"
       @node-double-click="onNodeDoubleClick"
       @node-context-menu="onNodeContextMenu"
-      @connect="onConnect"
-      @connect-start="onConnectStart"
-      @connect-end="onConnectEnd"
-      @edges-change="onEdgesChange"
-      @edge-context-menu="onEdgeContextMenu"
     >
       <Background />
     </VueFlow>
@@ -65,12 +61,10 @@ import StyleCard from './components/StyleCard.vue';
 import FilterCard from './components/FilterCard.vue';
 import { getApp, getPlugin } from './pluginContext';
 import {
-  parseOutline, renameHeading, insertSection, headingProblem
+  parseOutline, renameHeading, insertSection, headingProblem,
+  moveSections, promoteTarget, demoteTarget
 } from './outline/outline.ts';
-import {
-  readLinks, sectionLinks, readingOrder, addLink, removeLink, refreshLinkTitles,
-  linkInNoteOrder, moveInFlow, promoteTarget, demoteTarget
-} from './outline/links.ts';
+import { groupsOf, groupsAfterMove, arrowsOf } from './outline/order.ts';
 import { layoutOutline, dropTarget, HANDLES } from './outline/layout.ts';
 import { sectionTexts } from './outline/sectionText.ts';
 import { applyFilter, emptyFilter, isActive } from './outline/filter.ts';
@@ -169,11 +163,9 @@ const rootStyle = computed(() => ({
 // ---- The note ---------------------------------------------------------------
 
 const noteName = computed(() => props.filePath.slice(props.filePath.lastIndexOf('/') + 1).replace(/\.md$/i, ''));
-const read = computed(() => readLinks(content.value));
-const outline = computed(() => read.value.outline);
+const outline = computed(() => parseOutline(content.value));
 const sectionCount = computed(() => outline.value.sections.length);
-const links = computed(() => sectionLinks(read.value));
-const reading = computed(() => readingOrder(read.value));
+const groups = computed(() => groupsOf(outline.value));
 const texts = computed(() => sectionTexts(outline.value));
 const totalWords = computed(() => [...texts.value.values()].reduce((n, t) => n + t.words, 0));
 const baseLevel = computed(() => (outline.value.roots.length ? Math.min(...outline.value.roots.map((r) => r.level)) : 1));
@@ -198,25 +190,16 @@ const layoutOptions = computed(() => ({
 
 const items = computed(() => layoutOutline(outline.value.roots, {
   ...layoutOptions.value,
-  order: reading.value.order,
   collapsed: collapsed.value,
   visible: filtered.value.visible
 }));
 
 const itemById = computed(() => new Map(items.value.map((i) => [i.id, i])));
 
-// The box a section is drawn in: its own, or the nearest one above it when
-// it is folded away or filtered out.
-const shownAs = (id) => {
-  let s = outline.value.sections.find((x) => x.id === id);
-  while (s && !itemById.value.has(s.id)) s = s.parent;
-  return s ? s.id : null;
-};
-
-// Place of each section in reading order among its siblings, from 1.
+// Place of each section among its siblings, from 1.
 const rankOf = computed(() => {
   const ranks = new Map();
-  for (const ids of reading.value.order.values()) ids.forEach((id, i) => ranks.set(id, i + 1));
+  for (const ids of groups.value.values()) ids.forEach((id, i) => ranks.set(id, i + 1));
   return ranks;
 });
 
@@ -277,7 +260,7 @@ const nodes = computed(() => {
 
 // ---- Edges ------------------------------------------------------------------
 
-// A link leaves the side of its box that faces the other box.
+// An arrow leaves the side of its box that faces the other box.
 const pickHandles = (a, b) => {
   const dx = (b.x + b.width / 2) - (a.x + a.width / 2);
   const dy = (b.y + b.height / 2) - (a.y + a.height / 2);
@@ -285,33 +268,20 @@ const pickHandles = (a, b) => {
   return HANDLES[dy >= 0 ? 'down' : 'up'];
 };
 
-const LOOP_COLOR = '#d32f2f';
-const IMPLIED_PREFIX = 'implied:';
 const TREE_PREFIX = 'tree:';
-const PROXY_PREFIX = 'proxy:';
 const PREVIEW_PREFIX = 'preview:';
 
 const selectedId = ref(null);
 
-// Neighbours in reading order that no link of their own orders: the order
-// they have comes from the note. Shown as dashed arrows so the canvas reads
-// as a flow from the start; nothing is written to the note for them.
-const impliedLinks = computed(() => {
-  if (!view.showImplied) return [];
-  const linked = new Set(links.value.map((l) => `${l.source}->${l.target}`));
-  const out = [];
-  for (const ids of reading.value.order.values()) {
-    const shown = ids.filter((id) => itemById.value.has(id));
-    for (let i = 0; i + 1 < shown.length; i++) {
-      if (!linked.has(`${shown[i]}->${shown[i + 1]}`)) out.push({ source: shown[i], target: shown[i + 1] });
-    }
-  }
-  return out;
-});
+const keyOf = (arrow) => `${arrow.source}->${arrow.target}`;
+const isShown = (id) => itemById.value.has(id);
+
+// From each section to the next one beside it, in the order of the note.
+const arrows = computed(() => (view.showArrows ? arrowsOf(groups.value, isShown) : []));
 
 // Two kinds of line, each with its own width and color from Style:
 // branches, plain lines from a section to its subsections, show the
-// structure; links, straight arrows, set the reading order.
+// structure; straight arrows show the reading order.
 //
 // Vue Flow sizes an arrowhead in
 // units of the line width, so dividing by it keeps the arrow at arrowSize
@@ -320,16 +290,31 @@ const marker = (color, width) => ({ type: MarkerType.ArrowClosed, width: style.a
 
 const edges = computed(() => {
   const at = itemById.value;
-  const width = style.linkWidth;
-  const linkColor = style.linkColor || themeColor('--text-normal', '#333333');
+  const width = style.arrowWidth;
+  const arrowColor = style.arrowColor || themeColor('--text-normal', '#333333');
   const branchColor = style.branchColor || themeColor('--text-muted', '#777777');
-  const faint = themeColor('--text-faint', '#9aa0a6');
   const accent = themeColor('--interactive-accent', '#5b6ee1');
-  const sides = (a, b) => (a && b ? pickHandles(a, b) : HANDLES.down);
+  const arrow = (link, prefix, color, w, dash = {}) => {
+    const handles = pickHandles(at.get(link.source), at.get(link.target));
+    return {
+      id: `${prefix}${keyOf(link)}`,
+      source: link.source,
+      target: link.target,
+      sourceHandle: handles.source,
+      targetHandle: handles.target,
+      type: 'straight',
+      zIndex: 1000,
+      deletable: false,
+      selectable: false,
+      focusable: false,
+      class: 'bf-arrow',
+      style: { stroke: color, strokeWidth: w, ...dash },
+      markerEnd: marker(color, w)
+    };
+  };
 
   // Branches: a plain line from each section to each subsection, leaving
-  // on the side the subsections branch off to. Not a link, and never
-  // selectable.
+  // on the side the subsections branch off to.
   const tree = items.value.filter((i) => i.parentId && at.has(i.parentId)).map((i) => ({
     id: `${TREE_PREFIX}${i.parentId}->${i.id}`,
     source: i.parentId,
@@ -344,83 +329,15 @@ const edges = computed(() => {
     style: { stroke: branchColor, strokeWidth: style.branchWidth }
   }));
 
-  const implied = impliedLinks.value.map((link) => {
-    const handles = sides(at.get(link.source), at.get(link.target));
-    return {
-      id: `${IMPLIED_PREFIX}${link.source}->${link.target}`,
-      source: link.source,
-      target: link.target,
-      sourceHandle: handles.source,
-      targetHandle: handles.target,
-      type: 'straight',
-      zIndex: 1000,
-      deletable: false,
-      class: 'bf-implied',
-      style: { stroke: faint, strokeWidth: width, strokeDasharray: '5 4' },
-      markerEnd: marker(faint, width)
-    };
-  });
-
-  // A link with an end folded away or filtered out is drawn to the box
-  // that end is shown in, once per pair of boxes, and cannot be deleted
-  // from there.
-  const real = [];
-  const proxies = new Map();
-  for (const link of links.value) {
-    const loop = reading.value.loopLinks.has(`${link.source}->${link.target}`);
-    const source = shownAs(link.source);
-    const target = shownAs(link.target);
-    if (!source || !target || source === target) continue;
-    const proxy = source !== link.source || target !== link.target;
+  const current = arrows.value.map((link) => {
     const hl = selectedId.value && (link.source === selectedId.value || link.target === selectedId.value);
-    // A link the box being dragged would take away, faded and broken.
-    const cut = dragPreview.value?.removed.has(`${link.source}->${link.target}`);
-    const color = loop ? LOOP_COLOR : (hl ? accent : linkColor);
-    const w = hl ? width + 1 : width;
-    const handles = sides(at.get(source), at.get(target));
-    const edge = {
-      id: proxy ? `${PROXY_PREFIX}${source}->${target}` : `${link.source}->${link.target}`,
-      source,
-      target,
-      sourceHandle: handles.source,
-      targetHandle: handles.target,
-      type: 'straight',
-      zIndex: 1000,
-      style: {
-        stroke: color,
-        strokeWidth: w,
-        ...(proxy && { strokeDasharray: '2 3' }),
-        ...(cut && { strokeDasharray: '3 6', opacity: 0.35 })
-      },
-      markerEnd: marker(color, w),
-      ...(proxy && { deletable: false, class: 'bf-proxy' })
-    };
-    if (proxy) proxies.set(edge.id, edge);
-    else real.push(edge);
-  }
-  // The links the drop would add, in the accent color, dashed.
-  const added = (dragPreview.value?.added ?? []).flatMap((link) => {
-    const source = shownAs(link.source);
-    const target = shownAs(link.target);
-    if (!source || !target || source === target) return [];
-    const handles = sides(at.get(source), at.get(target));
-    return [{
-      id: `${PREVIEW_PREFIX}${link.source}->${link.target}`,
-      source,
-      target,
-      sourceHandle: handles.source,
-      targetHandle: handles.target,
-      type: 'straight',
-      zIndex: 1001,
-      deletable: false,
-      selectable: false,
-      focusable: false,
-      class: 'bf-preview',
-      style: { stroke: accent, strokeWidth: width + 1, strokeDasharray: '6 4' },
-      markerEnd: marker(accent, width + 1)
-    }];
+    // An arrow the box being dragged would take away, faded and broken.
+    const cut = dragPreview.value?.removed.has(keyOf(link));
+    return arrow(link, '', hl ? accent : arrowColor, hl ? width + 1 : width, cut ? { strokeDasharray: '3 6', opacity: 0.35 } : {});
   });
-  return [...tree, ...implied, ...real, ...proxies.values(), ...added];
+  // The arrows the drop would bring, in the accent color, dashed.
+  const added = (dragPreview.value?.added ?? []).map((link) => arrow(link, PREVIEW_PREFIX, accent, width + 1, { strokeDasharray: '6 4' }));
+  return [...tree, ...current, ...added];
 });
 
 const file = () => {
@@ -466,22 +383,6 @@ const scheduleReload = () => {
   }, RELOAD_DELAY_MS);
 };
 
-// A note opened for the first time, with no flow callout yet, gets its
-// sections linked in the order of the note, so it opens as a flow. A note
-// that has a callout, even an empty one, is left as it is: its links are
-// the user's own.
-const linkNewNote = async () => {
-  if (read.value.callout || sectionCount.value < 2) return;
-  let added = 0;
-  await edit((text) => {
-    if (readLinks(text).callout) return text;
-    const result = linkInNoteOrder(text);
-    added = result.added;
-    return result.content;
-  });
-  if (added) new Notice(`Linked ${added} sections in the order of the note. Undo removes the links.`);
-};
-
 onMounted(async () => {
   const data = (await plugin?.loadData()) ?? {};
   Object.assign(view, loadView(data.view));
@@ -495,7 +396,6 @@ onMounted(async () => {
   if (Array.isArray(folded)) collapsed.value = new Set(folded);
   props.bindCommands?.({ undo, redo });
   await load();
-  await linkNewNote();
   modifyRef = app.vault.on('modify', (f) => {
     if (f.path === props.filePath) scheduleReload();
   });
@@ -524,8 +424,6 @@ const edit = async (transform) => {
   await app.vault.process(f, (text) => {
     before = text;
     after = transform(text);
-    // Keeps the titles in the flow callout as the headings read now.
-    if (after !== before) after = refreshLinkTitles(after);
     return after;
   });
   if (after !== null && after !== before) {
@@ -540,12 +438,11 @@ const UNDO_LIMIT = 30;
 
 const sectionIn = (text, id) => (id === null ? null : parseOutline(text).sections.find((s) => s.id === id) ?? null);
 
-// Moves sections under `parentId`, right after `afterId` in reading order,
-// and rewires their links to match; see moveInFlow. A move that cannot be
-// done says why and changes nothing.
-const moveInNote = (ids, parentId, afterId) =>
+// Moves sections, see moveSections. A move that cannot be done says why and
+// changes nothing.
+const moveInNote = (ids, target) =>
   edit((text) => {
-    const r = moveInFlow(text, ids, parentId, afterId);
+    const r = moveSections(text, ids, target);
     if (r.problem) new Notice(r.problem);
     return r.content;
   });
@@ -574,87 +471,6 @@ const addSection = async (parentId, index, title) => {
     if (out === note) new Notice('Markdown has no heading level below 6.');
     return out;
   });
-};
-
-// ---- Links ------------------------------------------------------------------
-
-// Dragging from the dot on a box to another box: the first comes before the
-// second. Written to the flow callout at once.
-const linkSections = (source, target) =>
-  edit((text) => {
-    const a = sectionIn(text, source);
-    const b = sectionIn(text, target);
-    return a && b ? addLink(text, a.line, b.line) : text;
-  });
-
-// Vue Flow only reports a connection when the drag ends on or near a dot of
-// the other box. A drag that ends anywhere on another box links to that box
-// too, so one need not aim for a dot.
-let pendingLink = null;
-
-const onConnectStart = ({ nodeId }) => {
-  pendingLink = { source: nodeId, connected: false };
-};
-
-const onConnect = ({ source, target }) => {
-  if (pendingLink) pendingLink.connected = true;
-  void linkSections(source, target);
-};
-
-const pointOf = (event) => {
-  const p = event?.changedTouches?.[0] ?? event;
-  return p && p.clientX !== undefined ? { x: p.clientX, y: p.clientY } : null;
-};
-
-const onConnectEnd = (event) => {
-  const drag = pendingLink;
-  pendingLink = null;
-  if (!drag || drag.connected) return;
-  const point = pointOf(event);
-  if (!point) return;
-  // The box under the pointer; the connection line itself is not
-  // hit-tested.
-  const hit = activeDocument.elementsFromPoint(point.x, point.y)
-    .map((el) => el.closest?.('.bf-canvas .vue-flow__node'))
-    .find((el) => el && el.dataset.id !== drag.source);
-  if (hit) void linkSections(drag.source, hit.dataset.id);
-};
-
-const unlink = (sourceId, targetId) =>
-  edit((text) => {
-    const r = readLinks(text);
-    const a = r.sections.find((s) => s.id === sourceId);
-    const b = r.sections.find((s) => s.id === targetId);
-    return a?.blockId && b?.blockId ? removeLink(text, a.blockId, b.blockId) : text;
-  });
-
-const isDrawnOnly = (id) => [IMPLIED_PREFIX, TREE_PREFIX, PROXY_PREFIX, PREVIEW_PREFIX].some((p) => id.startsWith(p));
-
-// A selected link removed with Delete or Backspace.
-const onEdgesChange = (changes) => {
-  for (const change of changes) {
-    if (change.type !== 'remove' || isDrawnOnly(change.id)) continue;
-    const edge = edges.value.find((e) => e.id === change.id);
-    if (edge) void unlink(edge.source, edge.target);
-  }
-};
-
-const onEdgeContextMenu = ({ event, edge }) => {
-  event.preventDefault();
-  if (edge.id.startsWith(TREE_PREFIX)) return;
-  const menu = new Menu();
-  if (edge.id.startsWith(IMPLIED_PREFIX)) {
-    menu.addItem((item) => item.setTitle('Make this a link').setIcon('link').onClick(() => linkSections(edge.source, edge.target)));
-    menu.showAtMouseEvent(event);
-    return;
-  }
-  menu.addItem((item) => item.setTitle('Open the earlier heading').setIcon('arrow-left').onClick(() => openSection(edge.source)));
-  menu.addItem((item) => item.setTitle('Open the later heading').setIcon('arrow-right').onClick(() => openSection(edge.target)));
-  if (!edge.id.startsWith(PROXY_PREFIX)) {
-    menu.addSeparator();
-    menu.addItem((item) => item.setTitle('Delete link').setIcon('trash').onClick(() => unlink(edge.source, edge.target)));
-  }
-  menu.showAtMouseEvent(event);
 };
 
 // Undo puts the note back as it was before the last change, and redo puts
@@ -703,8 +519,8 @@ const markDropFrame = (id) => {
   markedEl = el;
 };
 
-// Where the boxes being dragged would land, and the links that move would
-// take away and add, drawn on the canvas until they are dropped. Worked
+// Where the boxes being dragged would land, and the arrows that move would
+// take away and bring, drawn on the canvas until they are dropped. Worked
 // out again only when the place changes.
 const dragPreview = shallowRef(null);
 
@@ -713,7 +529,7 @@ const dragIds = (node, nodes) => (nodes?.length ? nodes.map((n) => n.id) : [node
 const dropFor = (node, nodes) => {
   const ids = dragIds(node, nodes);
   const { x, y } = centerOf(node);
-  const target = dropTarget(items.value, ids, x, y, { ...layoutOptions.value, order: reading.value.order });
+  const target = dropTarget(items.value, ids, x, y, layoutOptions.value);
   return { ids, ...target, key: `${ids.join('\n')}|${target.parentId}|${target.afterId}` };
 };
 
@@ -721,14 +537,13 @@ const onNodeDrag = ({ node, nodes }) => {
   const drop = dropFor(node, nodes);
   markDropFrame(drop.parentId);
   if (dragPreview.value?.key === drop.key) return;
-  const { content: after, problem } = moveInFlow(content.value, drop.ids, drop.parentId, drop.afterId);
-  const keyOf = (l) => `${l.source}->${l.target}`;
-  const now = new Set(links.value.map(keyOf));
-  const next = problem ? [] : sectionLinks(readLinks(after));
+  const possible = view.showArrows && !moveSections(content.value, drop.ids, drop).problem;
+  const next = possible ? arrowsOf(groupsAfterMove(outline.value, drop.ids, drop), isShown) : arrows.value;
+  const now = new Set(arrows.value.map(keyOf));
   const kept = new Set(next.map(keyOf));
   dragPreview.value = {
     key: drop.key,
-    removed: problem ? new Set() : new Set([...now].filter((k) => !kept.has(k))),
+    removed: new Set([...now].filter((k) => !kept.has(k))),
     added: next.filter((l) => !now.has(keyOf(l)))
   };
 };
@@ -737,7 +552,7 @@ const onNodeDragStop = ({ node, nodes }) => {
   markDropFrame(null);
   dragPreview.value = null;
   const drop = dropFor(node, nodes);
-  void moveInNote(drop.ids, drop.parentId, drop.afterId);
+  void moveInNote(drop.ids, drop);
 };
 
 // Boxes selected together and dragged by their selection frame: the first
@@ -757,7 +572,7 @@ const openSection = (id) => {
   void pane.open(props.filePath, (editor) => ({ line: section.line, ch: editor.getLine(section.line).length }));
 };
 
-// Clicking a box marks its links, the ones it starts and the ones it ends.
+// Clicking a box marks the arrows into and out of it.
 const onNodeClick = ({ node }) => {
   selectedId.value = node.id;
 };
@@ -766,11 +581,11 @@ const onNodeDoubleClick = ({ node }) => openSection(node.id);
 
 const onNodeContextMenu = ({ event, node }) => {
   event.preventDefault();
-  const section = sectionIn(content.value, node.id);
+  const section = outline.value.sections.find((s) => s.id === node.id);
   if (!section) return;
-  const promote = promoteTarget(read.value, node.id);
-  const demote = demoteTarget(read.value, node.id);
-  const siblings = section.parent ? section.parent.children : parseOutline(content.value).roots;
+  const promote = promoteTarget(section);
+  const demote = demoteTarget(outline.value, section);
+  const siblings = section.parent ? section.parent.children : outline.value.roots;
   const place = siblings.findIndex((s) => s.id === section.id);
   const menu = new Menu();
   menu.addItem((item) => item.setTitle('Open').setIcon('file-text').onClick(() => openSection(node.id)));
@@ -787,9 +602,9 @@ const onNodeContextMenu = ({ event, node }) => {
   }
   menu.addSeparator();
   menu.addItem((item) => item.setTitle('Promote, one level up').setIcon('arrow-up-left')
-    .setDisabled(!promote).onClick(() => moveInNote([node.id], promote.parentId, promote.afterId)));
+    .setDisabled(!promote).onClick(() => moveInNote([node.id], promote)));
   menu.addItem((item) => item.setTitle('Demote, into the heading above').setIcon('arrow-down-right')
-    .setDisabled(!demote).onClick(() => moveInNote([node.id], demote.parentId, demote.afterId)));
+    .setDisabled(!demote).onClick(() => moveInNote([node.id], demote)));
   if (undoStack.value.length) {
     menu.addSeparator();
     menu.addItem((item) => item.setTitle('Undo').setIcon('undo').onClick(undo));
@@ -860,13 +675,8 @@ const onNodeContextMenu = ({ event, node }) => {
   cursor: grabbing;
 }
 
-/* The links a drop would add take no clicks. */
-.bf-canvas :deep(.vue-flow__edge.bf-preview) {
-  pointer-events: none;
-}
-
-/* Tree lines are drawn under the boxes and take no clicks. */
-.bf-canvas :deep(.vue-flow__edge.bf-tree) {
+/* Lines only show the structure and the order; they take no clicks. */
+.bf-canvas :deep(.vue-flow__edge) {
   pointer-events: none;
 }
 </style>

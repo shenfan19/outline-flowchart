@@ -2,7 +2,7 @@
 // another. Two directions describe the picture:
 //
 // - flow: the way reading runs. A section's subsections follow each other
-//   along it in reading order, and the next section starts past the whole
+//   along it in the order of the note, and the next section starts past the whole
 //   subtree of the one before.
 // - branch: the way structure runs, at a right angle to the flow. Each
 //   heading level has its own column along it, so headings of the same
@@ -16,8 +16,8 @@
 // into canvas coordinates; dropTarget turns a canvas point back the same
 // way, so both work for every pair of directions.
 //
-// Nothing here is stored: the layout is recomputed whenever the note, its
-// links or the view settings change, never from where a box was dragged.
+// Nothing here is stored: the layout is recomputed whenever the note or
+// the view settings change, never from where a box was dragged.
 
 import type { Section } from './outline.ts';
 
@@ -26,11 +26,7 @@ export const ALIGNS = ['start', 'center', 'end'] as const;
 export type Direction = typeof DIRECTIONS[number];
 export type Align = typeof ALIGNS[number];
 
-// Reading order: a parent id ('' for the top level) to its children's ids.
-export type ReadingOrder = Map<string, string[]>;
-
 export interface LayoutOptions {
-  order?: ReadingOrder | null;
   flow?: Direction;
   branch?: Direction;
   align?: Align;
@@ -130,8 +126,6 @@ function toCanonical(f: Frame, x: number, y: number) {
 // width, height, collapsed, hiddenCount}.
 //
 // Options:
-// - order: Map from a parent id ('' for the top level) to its children's
-//   ids in reading order; without it, file order.
 // - flow, branch, align: see the top of this file.
 // - boxWidth, boxHeight: size of every box.
 // - collapsed: ids of sections whose subsections are folded away.
@@ -139,16 +133,12 @@ function toCanonical(f: Frame, x: number, y: number) {
 //   takes its subtree with it.
 export function layoutOutline(roots: Section[], options: LayoutOptions = {}): LayoutItem[] {
   const f = frame(options);
-  const { order = null, collapsed = new Set<string>(), visible = null } = options;
+  const { collapsed = new Set<string>(), visible = null } = options;
   const align = options.align && ALIGNS.includes(options.align) ? options.align : 'start';
   const out: LayoutItem[] = [];
   const baseLevel = roots.length ? Math.min(...roots.map((r) => r.level)) : 1;
 
-  const childrenOf = (id: string, list: Section[]) => {
-    const ids = order?.get(id);
-    const sorted = ids ? ids.map((c) => list.find((s) => s.id === c)).filter((s): s is Section => !!s) : list;
-    return visible ? sorted.filter((s) => visible.has(s.id)) : sorted;
-  };
+  const shown = (list: Section[]) => (visible ? list.filter((s) => visible.has(s.id)) : list);
   const countAll = (s: Section): number => s.children.reduce((n, c) => n + 1 + countAll(c), 0);
 
   // Places `section` from `v0` on; returns {v, end}: its own place and the
@@ -171,7 +161,7 @@ export function layoutOutline(roots: Section[], options: LayoutOptions = {}): La
       y: 0
     };
     out.push(item);
-    const kids = folded ? [] : childrenOf(section.id, section.children);
+    const kids = folded ? [] : shown(section.children);
     if (!kids.length) return { v: v0, end: v0 + f.F };
     let cv = v0;
     let first: number | null = null;
@@ -192,7 +182,7 @@ export function layoutOutline(roots: Section[], options: LayoutOptions = {}): La
   };
 
   let v = 0;
-  for (const root of childrenOf('', roots)) v = place(root, v).end + f.gaps.root;
+  for (const root of shown(roots)) v = place(root, v).end + f.gaps.root;
 
   for (const item of out) Object.assign(item, toCanvas(f, item.u, item.v));
   return out;
@@ -206,8 +196,7 @@ export function layoutOutline(roots: Section[], options: LayoutOptions = {}): La
 // heading level. The place along the flow picks, level by level, the
 // subtree the drop falls in: a drop past a subtree's column goes inside it,
 // a drop at its column or before goes next to it, before or after by which
-// half of the subtree it falls in. `options.order` is the reading order,
-// used for the children of folded sections, which have no boxes.
+// half of the subtree it falls in.
 export function dropTarget(items: LayoutItem[], dragged: string | string[], x: number, y: number, options: LayoutOptions = {}): DropPlace {
   const f = frame(options);
   const draggedIds = new Set(Array.isArray(dragged) ? dragged : [dragged]);
@@ -234,7 +223,7 @@ export function dropTarget(items: LayoutItem[], dragged: string | string[], x: n
   }
   const kidsOf = (id: string | null) => rest.filter((i) => i.parentId === id);
   // All children of a section, shown or not, in reading order.
-  const childIds = (item: LayoutItem) => (options.order?.get(item.id) ?? item.section.children.map((c) => c.id)).filter((id) => !draggedIds.has(id));
+  const childIds = (item: LayoutItem) => item.section.children.map((c) => c.id).filter((id) => !draggedIds.has(id));
   const atEnd = (item: LayoutItem): DropPlace => {
     const ids = childIds(item);
     return { parentId: item.id, index: ids.length, afterId: ids.length ? ids[ids.length - 1] : null };
@@ -261,7 +250,7 @@ export function dropTarget(items: LayoutItem[], dragged: string | string[], x: n
   return descend(null);
 }
 
-// Handle names for a link leaving toward `side` and arriving from the
+// Handle names for a line leaving toward `side` and arriving from the
 // opposite side.
 export const HANDLES = {
   right: { source: 'right-source', target: 'left-target' },
