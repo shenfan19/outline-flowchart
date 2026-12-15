@@ -48,7 +48,7 @@ Details are in [SYNTAX.md](SYNTAX.md).
 
 Outline Flowchart edits your notes directly, and only when you ask it to: it cuts and pastes whole sections when you move, promote or demote them, and writes headings you add or rename. It adds no marks of its own. Undo reverts its changes while the view is open, and each change is checked against the note first, so newer text is never overwritten. Even so, keep your vault backed up or under version control, such as git or Obsidian Sync version history, before using it on notes that matter.
 
-Versions up to 0.6.6 wrote a `[!flow]` callout and `^of-` block ids into notes. They are no longer read. **Outline Flowchart: Remove links left by earlier versions** takes them out of the current note and keeps any id that another link points to.
+Versions up to 0.6.6 wrote a `[!flow]` callout and `^of-` block ids into notes. They are no longer read, and can be deleted.
 
 The plugin is provided as is, without warranty of any kind, as set out in the [MIT licence](LICENSE).
 
@@ -56,7 +56,7 @@ The plugin is provided as is, without warranty of any kind, as set out in the [M
 
 ```
 npm install
-npm test        # heading tree, section moves, arrows, layout, cleanup
+npm test        # heading tree, section moves, arrows, layout
 npm run build   # dist/main.js, dist/styles.css, dist/manifest.json
 ```
 

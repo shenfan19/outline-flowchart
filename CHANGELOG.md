@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.7.1
+
+### Removed
+
+- The command **Remove links left by earlier versions**.
+
 ## 0.7.0
 
 ### Changed

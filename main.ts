@@ -1,9 +1,8 @@
-import { ItemView, MarkdownView, Notice, Plugin, Scope, TFile, TFolder, ViewStateResult, WorkspaceLeaf, normalizePath } from 'obsidian';
+import { ItemView, MarkdownView, Plugin, Scope, TFile, TFolder, ViewStateResult, WorkspaceLeaf, normalizePath } from 'obsidian';
 import { createApp, App as VueApp } from 'vue';
 import OutlineApp from './src/OutlineApp.vue';
 import { setPlugin } from './src/pluginContext';
 import { promptText } from './src/ui/prompt';
-import { linkedIds, removeFlowLinks } from './src/outline/cleanup.ts';
 import './src/styles.css';
 
 const VIEW_TYPE_OUTLINE_FLOWCHART = 'outline-flowchart-view';
@@ -44,19 +43,6 @@ export default class OutlineFlowchartPlugin extends Plugin {
 			callback: () => {
 				const active = this.app.workspace.getActiveFile();
 				void this.createNote(this.app.fileManager.getNewFileParent(active?.path ?? ''));
-			}
-		});
-
-		this.addCommand({
-			id: 'remove-flow-links',
-			name: 'Remove links left by earlier versions',
-			checkCallback: (checking) => {
-				const view = this.app.workspace.getMostRecentLeaf()?.view;
-				const path = view instanceof OutlineFlowchartView ? view.filePath : view instanceof MarkdownView ? view.file?.path : null;
-				const file = path ? this.app.vault.getFileByPath(path) : null;
-				if (!file || file.extension !== 'md') return false;
-				if (!checking) void this.removeLinks(file);
-				return true;
 			}
 		});
 
@@ -129,27 +115,6 @@ export default class OutlineFlowchartPlugin extends Plugin {
 		const leaf = existing ?? workspace.getLeaf(false);
 		if (!existing) await leaf.setViewState({ type: VIEW_TYPE_OUTLINE_FLOWCHART, active: true, state: { file: file.path } });
 		await workspace.revealLeaf(leaf);
-	}
-
-	// Takes the flow callout and block ids of earlier versions out of `file`,
-	// but for the ids that this or another note links to.
-	async removeLinks(file: TFile) {
-		const { metadataCache, vault } = this.app;
-		const used = new Set<string>();
-		for (const [path, targets] of Object.entries(metadataCache.resolvedLinks)) {
-			if (path === file.path || !(file.path in targets)) continue;
-			const cache = metadataCache.getCache(path);
-			for (const link of [...(cache?.links ?? []), ...(cache?.embeds ?? []), ...(cache?.frontmatterLinks ?? [])]) {
-				for (const id of linkedIds(link.link)) used.add(id);
-			}
-		}
-		let changed = false;
-		await vault.process(file, (text) => {
-			const clean = removeFlowLinks(text, used);
-			changed = clean !== text;
-			return clean;
-		});
-		new Notice(changed ? 'Links left by earlier versions removed.' : 'No links left by earlier versions in this note.');
 	}
 
 	// Asks for a name, writes a note in `folder` whose only line is a heading

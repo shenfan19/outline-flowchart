@@ -42,7 +42,7 @@ export interface Outline {
 }
 
 // Which lines belong to a fenced code block, its fences included.
-export function codeLines(lines: string[], from = 0): boolean[] {
+function codeLines(lines: string[], from = 0): boolean[] {
   const out = lines.map(() => false);
   let fence: string | null = null;
   for (let i = from; i < lines.length; i++) {
